@@ -186,6 +186,8 @@ export interface Diagnostico {
   resumoExecutivoAI?: string;
   /** IDs de premissas/perguntas desmarcadas pelo consultor neste diagnóstico */
   excludedPremissaIds?: string[];
+  /** Preenchido quando o diagnóstico foi copiado ("Replicar Diagnóstico") de outro cliente */
+  replicadoDe?: { diagnosticoId: string; empresaNome?: string; em?: string; revisado?: boolean };
 }
 
 export interface Solucao {
