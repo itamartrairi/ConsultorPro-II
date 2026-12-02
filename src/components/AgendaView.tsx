@@ -44,16 +44,24 @@ import {
   type GoogleCalendarToken,
   type GoogleAgendaEvento
 } from '../lib/googleCalendar';
+import { validarAgendamento, ajustarParaDiaDeAtendimento, ehDomingo } from '../lib/domain/agendaRegras';
+import { ImportarAtendimentosModal } from './ImportarAtendimentosModal';
 
 interface Empresa {
   id: string;
   nome: string;
+  razaoSocial?: string;
+  nomeFantasia?: string;
+  representante?: string;
+  cpfRepresentante?: string;
+  cnpj?: string;
 }
 
 interface Diagnostico {
   id: string;
   empresaId: string;
   tipoEmpresa?: string;
+  dataDiagnostico?: any;
 }
 
 interface AgendaEvento {
@@ -106,6 +114,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [formDescricao, setFormDescricao] = useState('');
   const [formStatus, setFormStatus] = useState<AgendaEvento['status']>('Agendado');
   const [syncToGoogleOnSave, setSyncToGoogleOnSave] = useState(true);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Google Calendar Integration Account
   // Google Agenda do usuário logado (cada consultor conecta a própria conta Google)
@@ -232,6 +241,25 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     if (!formEmpresaId) return [];
     return diagnosticos.filter(d => d.empresaId === formEmpresaId);
   }, [diagnosticos, formEmpresaId]);
+  // Regras de agenda: sem domingo e sem choque de horário com outro atendimento
+  const nomeEmpresa = (id?: string | null) => (id ? empresas.find(e => e.id === id)?.nome : undefined);
+  const formErros = useMemo(() => {
+    if (!formDate) return [];
+    return validarAgendamento(
+      {
+        id: editingEventId || undefined,
+        data: formDate,
+        horaInicio: formHoraInicio,
+        horaFim: formHoraFim,
+        status: formStatus,
+        titulo: formTitulo,
+        empresaId: formEmpresaId || null
+      },
+      eventos.map(ev => ({ ...ev, cliente: nomeEmpresa(ev.empresaId) || ev.titulo }))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formDate, formHoraInicio, formHoraFim, formStatus, formTitulo, formEmpresaId, editingEventId, eventos, empresas]);
+
   // ---- Sincronização com o Google Agenda ----
   const handleGcalError = (err: any) => {
     console.error('Google Agenda:', err);
@@ -337,6 +365,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
       alert("Título e Data são obrigatórios!");
       return;
     }
+    if (formErros.length > 0) {
+      alert(`Não foi possível salvar o compromisso:\n\n• ${formErros.join('\n• ')}`);
+      return;
+    }
 
     try {
       const payload = {
@@ -432,7 +464,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const resetForm = () => {
     setEditingEventId(null);
     setFormTitulo('');
-    setFormDate(selectedDateStr);
+    setFormDate(ajustarParaDiaDeAtendimento(selectedDateStr));
     setFormHoraInicio('09:00');
     setFormHoraFim('10:00');
     setFormEmpresaId('');
@@ -487,6 +519,15 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               <span>Conectar Google Agenda</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setIsImportOpen(true)}
+            title="Importar a planilha de atendimentos (.xlsx) para a agenda"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 text-xs font-bold shadow-sm transition-all"
+          >
+            <FileText size={14} />
+            <span>Importar Planilha</span>
+          </button>
           <a
             href={`https://calendar.google.com/calendar/u/0/r?authuser=${GOOGLE_CALENDAR_EMAIL}`}
             target="_blank"
@@ -566,17 +607,21 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                 const hasPendingEvents = eventos.some(e => e.data === dateStr && e.status === 'Agendado');
                 const isSelected = selectedDateStr === dateStr;
                 const isToday = new Date().toISOString().split('T')[0] === dateStr;
+                const isSunday = ehDomingo(dateStr);
 
                 return (
                   <button
                     key={`day-${dayNum}`}
                     onClick={() => handleDayClick(dayNum)}
+                    title={isSunday ? 'Domingo: sem atendimentos' : undefined}
                     className={`h-14 rounded-xl flex flex-col items-center justify-between p-2 text-xs font-semibold relative transition-all border ${
                       isSelected 
                         ? 'bg-emerald-600 border-emerald-600 text-white shadow-lg shadow-emerald-100' 
                         : isToday
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          : 'bg-white border-slate-50 hover:bg-slate-50 text-slate-700'
+                          : isSunday
+                            ? 'bg-slate-100 border-slate-100 text-slate-400'
+                            : 'bg-white border-slate-50 hover:bg-slate-50 text-slate-700'
                     }`}
                   >
                     <span>{dayNum}</span>
@@ -972,17 +1017,35 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                 </label>
               </div>
 
+              {formErros.length > 0 && (
+                <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-700 font-medium space-y-1" role="alert">
+                  {formErros.map((erro, i) => (
+                    <p key={i} className="flex items-start gap-1.5"><AlertCircle size={14} className="shrink-0 mt-0.5" /> {erro}</p>
+                  ))}
+                </div>
+              )}
+
               <div className="pt-4 border-t border-slate-100 flex justify-end gap-3">
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                   Cancelar
                 </Button>
-                <Button type="submit">
+                <Button type="submit" disabled={formErros.length > 0}>
                   {editingEventId ? 'Salvar Alterações' : 'Criar Compromisso'}
                 </Button>
               </div>
             </form>
           </motion.div>
         </div>
+      )}
+
+      {isImportOpen && (
+        <ImportarAtendimentosModal
+          empresas={empresas}
+          diagnosticos={diagnosticos}
+          eventosExistentes={eventos}
+          user={user}
+          onClose={() => setIsImportOpen(false)}
+        />
       )}
     </div>
   );

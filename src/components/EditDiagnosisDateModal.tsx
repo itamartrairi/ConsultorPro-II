@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, CheckCircle2, Clock, X, AlertCircle } from 'lucide-react';
 import { Button } from './Button';
+import { ehDomingo } from '../lib/domain/agendaRegras';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
@@ -51,6 +52,10 @@ export function EditDiagnosisDateModal({
     e.preventDefault();
     if (!selectedDate) {
       alert("Por favor, selecione uma data válida.");
+      return;
+    }
+    if (ehDomingo(selectedDate)) {
+      alert("Essa data é um domingo. Não são feitos atendimentos aos domingos; escolha outro dia.");
       return;
     }
     setIsSaving(true);

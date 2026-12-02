@@ -5,8 +5,10 @@
  * Quando um plano é gerado para um segmento que ainda não tem modelo, o app cria
  * automaticamente um "Modelo Padrão" daquele segmento a partir do plano gerado.
  */
-import type { AtividadeCronograma } from '../../types/domain';
-import { estruturarPlano, horasDe } from './planoAcao';
+import type { AtividadeCronograma, DadosConsultoria } from '../../types/domain';
+import { estruturarPlano, horasDe, horasDeTexto } from './planoAcao';
+import { getActivityDateStr } from '../formatters/dates';
+import { ajustarParaDiaDeAtendimento } from './agendaRegras';
 
 export interface ModeloRelatorio {
   id: string;
@@ -109,4 +111,83 @@ export function garantirModeloPadrao(
   const modelo = criarModeloPadrao(seg, atividades, cargaHoraria);
   salvarModelos([...lista, modelo]);
   return { modelo, criado: true };
+}
+
+/**
+ * Marca qual modelo é o padrão do segmento (o primeiro que `encontrarModeloDoSegmento` devolve).
+ * Usado para mostrar o selo "Padrão" e para escolher o modelo na aplicação em lote.
+ */
+export function idDoModeloPadrao(lista: ModeloRelatorio[], segmento?: string): string | undefined {
+  return encontrarModeloDoSegmento(lista, segmento)?.id;
+}
+
+/** Coloca o modelo escolhido como padrão do segmento (passa a ser o primeiro da lista). */
+export function definirComoPadrao(lista: ModeloRelatorio[], id: string): ModeloRelatorio[] {
+  const alvo = lista.find((m) => m.id === id);
+  if (!alvo) return lista;
+  return [alvo, ...lista.filter((m) => m.id !== id)];
+}
+
+export interface ResultadoAplicacaoModelo {
+  atividades: AtividadeCronograma[];
+  dadosConsultoria: DadosConsultoria;
+  cargaFormatada: string;
+}
+
+/**
+ * Monta o relatório de um diagnóstico a partir de um modelo: as atividades do modelo
+ * (datas a partir da data do diagnóstico, uma por semana, nunca no domingo), a carga horária
+ * total e os textos de soluções e resultados esperados.
+ */
+export function aplicarModeloAoRelatorio(
+  modelo: ModeloRelatorio,
+  dataDiagnostico: unknown,
+  dadosAtuais?: DadosConsultoria | null
+): ResultadoAplicacaoModelo {
+  const atvsModelo = Array.isArray(modelo?.atividades) ? modelo.atividades : [];
+  const totalHoras = atvsModelo.reduce((acc, a) => acc + horasDeTexto(a?.cargaHoraria), 0);
+  const cargaFormatada = totalHoras > 0
+    ? `${totalHoras}hs`
+    : (dadosAtuais?.cargaHoraria || `${atvsModelo.length * 4}hs`);
+
+  const atividades: AtividadeCronograma[] = atvsModelo.map((s, idx) => {
+    const padrao = getActivityDateStr(dataDiagnostico, idx);
+    const inicio = ajustarParaDiaDeAtendimento(s.dataInicio || padrao);
+    const fim = ajustarParaDiaDeAtendimento(s.dataFim || s.dataInicio || padrao);
+    return {
+      ...s,
+      ordem: idx,
+      status: 'Pendente',
+      dataInicio: inicio,
+      dataFim: fim,
+      evidencias: []
+    } as AtividadeCronograma;
+  });
+
+  const solucoesLista = atividades
+    .filter((s) => s && (s.nome || s.solucaoProposta))
+    .map((s, i) => `• Atividade ${i + 1} (${s.nome}): ${s.solucaoProposta || s.descricao || s.nome}`)
+    .join('\n');
+
+  const resultadosLista = atividades
+    .map((s) => (s.resultadoEsperado || s.solucaoProposta || s.nome || '').trim())
+    .filter(Boolean)
+    .map((r) => (r.startsWith('•') ? r : `• ${r}`))
+    .join('\n');
+
+  let probsHeader = 'PROBLEMAS IDENTIFICADOS:\n• Necessidade de organização das rotinas financeiras, controle por ciclo e apuração de resultados\n\n';
+  if (dadosAtuais?.solucoesIndicadas?.includes('PROBLEMAS IDENTIFICADOS:')) {
+    probsHeader = dadosAtuais.solucoesIndicadas.split('SOLUÇÕES / AÇÕES PROPOSTAS:')[0];
+  }
+
+  return {
+    atividades,
+    cargaFormatada,
+    dadosConsultoria: {
+      ...(dadosAtuais || {}),
+      cargaHoraria: cargaFormatada,
+      solucoesIndicadas: `${probsHeader}SOLUÇÕES / AÇÕES PROPOSTAS:\n${solucoesLista}`,
+      resultadosEsperados: resultadosLista
+    } as DadosConsultoria
+  };
 }

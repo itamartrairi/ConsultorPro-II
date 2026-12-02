@@ -31,6 +31,16 @@ if (typeof window !== 'undefined') {
 }
 
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { migrarCacheLocalParaIndexedDB } from './lib/aiCache';
+
+// Libera espaço no localStorage (cache antigo da IA → IndexedDB) depois que a tela abre
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    migrarCacheLocalParaIndexedDB()
+      .then(r => { if (r.removidos) console.info(`[Armazenamento] ${r.removidos} item(ns) antigos liberados do localStorage.`); })
+      .catch(() => {});
+  }, 4000);
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

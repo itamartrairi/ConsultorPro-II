@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Copy, CheckCircle2, Building2, Calendar, Target, HelpCircle, Layers, ArrowRight, X, AlertCircle, Sparkles, Filter } from 'lucide-react';
 import { Button } from './Button';
+import { ehDomingo } from '../lib/domain/agendaRegras';
 import { Empresa, Diagnostico, Resposta } from '../App';
 
 interface ReplicateDiagnosticoModalProps {
@@ -39,14 +40,8 @@ export const ReplicateDiagnosticoModal: React.FC<ReplicateDiagnosticoModalProps>
     return defaultSourceDiagId || (diagnosticos.length > 0 ? diagnosticos[0].id : '');
   });
 
-  const [selectedTargetEmpresaId, setSelectedTargetEmpresaId] = useState<string>(() => {
-    if (defaultTargetEmpresaId) return defaultTargetEmpresaId;
-    const firstOther = empresas.find(e => {
-      const src = diagnosticos.find(d => d.id === (defaultSourceDiagId || diagnosticos[0]?.id));
-      return e.id !== src?.empresaId;
-    });
-    return firstOther ? firstOther.id : (empresas[0]?.id || '');
-  });
+  // O destino começa vazio: o consultor precisa escolher o cliente (evita copiar para o cliente errado)
+  const [selectedTargetEmpresaId, setSelectedTargetEmpresaId] = useState<string>(() => defaultTargetEmpresaId || '');
 
   const [filterSegment, setFilterSegment] = useState<string>('todos');
   const [includeAnswers, setIncludeAnswers] = useState<boolean>(true);
@@ -67,6 +62,20 @@ export const ReplicateDiagnosticoModal: React.FC<ReplicateDiagnosticoModalProps>
   const targetEmpresa = useMemo(() => {
     return empresas.find(e => e.id === selectedTargetEmpresaId);
   }, [empresas, selectedTargetEmpresaId]);
+
+  const diagnosticosDoDestino = useMemo(
+    () => diagnosticos.filter(d => d.empresaId === selectedTargetEmpresaId),
+    [diagnosticos, selectedTargetEmpresaId]
+  );
+
+  // Clientes do mesmo segmento da origem aparecem primeiro; os demais vêm depois, separados
+  const destinosOrdenados = useMemo(() => {
+    const seg = (sourceDiag?.tipoEmpresa || '').toLowerCase();
+    const mesmo = (e: Empresa) => !!seg && (e.tipoEmpresa || '').toLowerCase() === seg;
+    const porNome = (a: Empresa, b: Empresa) => (a.nome || '').localeCompare(b.nome || '');
+    const lista = empresas.filter(e => e.id !== sourceDiag?.empresaId);
+    return { mesmos: lista.filter(mesmo).sort(porNome), outros: lista.filter(e => !mesmo(e)).sort(porNome) };
+  }, [empresas, sourceDiag]);
 
   // Available business segments from existing diagnostics
   const availableSegments = useMemo(() => {
@@ -94,6 +103,18 @@ export const ReplicateDiagnosticoModal: React.FC<ReplicateDiagnosticoModalProps>
     e.preventDefault();
     if (!selectedSourceDiagId || !selectedTargetEmpresaId) {
       alert("Por favor, selecione o diagnóstico de origem e a empresa de destino.");
+      return;
+    }
+    if (ehDomingo(customDate)) {
+      alert("A data do diagnóstico cai num domingo. Não são feitos atendimentos aos domingos; escolha outra data.");
+      return;
+    }
+    if (sourceDiag && sourceDiag.empresaId === selectedTargetEmpresaId) {
+      alert("O cliente de destino é o mesmo do diagnóstico de origem. Escolha outro cliente.");
+      return;
+    }
+    if (diagnosticosDoDestino.length > 0 &&
+      !window.confirm(`${targetEmpresa?.nome || 'Este cliente'} já tem ${diagnosticosDoDestino.length} diagnóstico(s). Criar mais um vai gerar um projeto a mais para ele. Deseja continuar?`)) {
       return;
     }
     setIsSubmitting(true);
@@ -238,15 +259,31 @@ export const ReplicateDiagnosticoModal: React.FC<ReplicateDiagnosticoModalProps>
               className="w-full p-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             >
               <option value="">Selecione a Empresa de Destino...</option>
-              {empresas.map(emp => {
-                const isSameSegment = sourceDiag?.tipoEmpresa && emp.tipoEmpresa?.toLowerCase() === sourceDiag.tipoEmpresa.toLowerCase();
-                return (
+              {destinosOrdenados.mesmos.length > 0 && (
+                <optgroup label={`Mesma atividade (${sourceDiag?.tipoEmpresa})`}>
+                  {destinosOrdenados.mesmos.map(emp => {
+                    const temDiag = diagnosticos.some(d => d.empresaId === emp.id);
+                    return (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.nome} ({emp.tipoEmpresa || 'Geral'}) ★ Mesma Atividade{temDiag ? ' — já tem diagnóstico' : ''}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              )}
+              <optgroup label="Outras atividades">
+                {destinosOrdenados.outros.map(emp => (
                   <option key={emp.id} value={emp.id}>
-                    {emp.nome} ({emp.tipoEmpresa || 'Geral'}) {isSameSegment ? '★ Mesma Atividade' : ''}
+                    {emp.nome} ({emp.tipoEmpresa || 'Geral'})
                   </option>
-                );
-              })}
+                ))}
+              </optgroup>
             </select>
+            {selectedTargetEmpresaId && diagnosticosDoDestino.length > 0 && (
+              <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                Este cliente já tem {diagnosticosDoDestino.length} diagnóstico(s). Replicar vai criar mais um projeto para ele.
+              </p>
+            )}
           </div>
 
           {/* Step 3: Options & Custom Name */}

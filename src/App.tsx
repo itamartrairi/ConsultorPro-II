@@ -196,6 +196,8 @@ import {
   horasDeTexto,
   formatarHoras,
 } from './lib/domain/planoAcao';
+import { ehDomingo, formatarDataBR } from './lib/domain/agendaRegras';
+import { empresasParecidas } from './lib/domain/importarAtendimentos';
 
 // --- Safe LocalStorage with AES-256 Encryption at Rest ---
 const safeLocalStorage = encryptedLocalStorage;
@@ -2090,9 +2092,13 @@ const CronogramaView = ({
   setView,
   podeCriarCredenciada = false,
   loginEmail = null,
-  modo = 'relatorio'
+  modo = 'relatorio',
+  todosDiagnosticos = [],
+  todasEmpresas = []
 }: { 
   modo?: 'relatorio' | 'modelos',
+  todosDiagnosticos?: Diagnostico[],
+  todasEmpresas?: Empresa[],
   podeCriarCredenciada?: boolean,
   loginEmail?: string | null,
   selectedDiagnostico: Diagnostico, 
@@ -2122,10 +2128,18 @@ const CronogramaView = ({
 }) => {
   const [selectedModeloId, setSelectedModeloId] = useState<string>('financas');
   const isModoModelos = modo === 'modelos';
+  // Relatório ainda sem atividades salvas: as atividades exibidas são só uma sugestão
+  // (modelo padrão do segmento, outro cliente do segmento ou o plano padrão) até o consultor salvar.
+  const relatorioTemAtividadesSalvas = !!(selectedDiagnostico.cronograma && selectedDiagnostico.cronograma.some(atv => atv?.nome && atv.nome.trim() !== ''));
+  const [planoSugeridoNaoSalvo, setPlanoSugeridoNaoSalvo] = useState<boolean>(!relatorioTemAtividadesSalvas);
   const [atividades, setAtividades] = useState<AtividadeCronograma[]>(() => {
     let rawList: AtividadeCronograma[] = [];
     if (selectedDiagnostico.cronograma && selectedDiagnostico.cronograma.length > 0 && selectedDiagnostico.cronograma.some(atv => atv.nome && atv.nome.trim() !== '')) {
       rawList = selectedDiagnostico.cronograma;
+    } else if (encontrarModeloDoSegmento(carregarModelos(MODELOS_RELATORIO), selectedDiagnostico.tipoEmpresa)) {
+      // Primeiro o modelo padrão do segmento (é o que o consultor definiu para esse tipo de cliente)
+      const modeloSeg = encontrarModeloDoSegmento(carregarModelos(MODELOS_RELATORIO), selectedDiagnostico.tipoEmpresa)!;
+      return aplicarModeloAoRelatorio(modeloSeg, selectedDiagnostico.dataDiagnostico, selectedDiagnostico.dadosConsultoria).atividades;
     } else {
       const segment = selectedDiagnostico.tipoEmpresa || 'Geral';
       const sameSegmentDiag = (historicalData || []).find(d => 
@@ -2219,7 +2233,8 @@ const CronogramaView = ({
    * (atividade + problema), mantendo o mesmo documento, o status, comentários e evidências.
    */
   const sincronizarTarefasDoPlano = async (diag: Diagnostico, atvs: AtividadeCronograma[], dados: DadosConsultoria): Promise<StatusAutoSync> => {
-    const empresaId = selectedEmpresa?.id || diag.empresaId || '';
+    // O próprio diagnóstico manda (necessário na aplicação em lote, que grava outros clientes)
+    const empresaId = diag.empresaId || selectedEmpresa?.id || '';
     const validas = (atvs || []).filter(a => a?.nome?.trim());
     const norm = (v?: string) => (v || '').trim().toLowerCase();
     const chaves = (t: { atividade?: string; idProblema?: string; problema?: string }) => [
@@ -2307,7 +2322,70 @@ const CronogramaView = ({
     }
   };
 
+  // ---- Aplicação de modelo em lote (vários clientes do mesmo segmento de uma vez) ----
+  const [loteModeloId, setLoteModeloId] = useState<string | null>(null);
+  const [loteSelecionados, setLoteSelecionados] = useState<Set<string>>(new Set());
+  const [loteDe, setLoteDe] = useState('');
+  const [loteAte, setLoteAte] = useState('');
+  const [loteFiltroNome, setLoteFiltroNome] = useState('');
+  const [loteProgresso, setLoteProgresso] = useState<{ feitos: number; total: number; erros: string[]; terminado: boolean } | null>(null);
+
+  const dataDoDiagISO = (v: any): string => {
+    try {
+      if (!v) return '';
+      if (typeof v === 'string') return v.slice(0, 10);
+      const d = v.toDate ? v.toDate() : v.seconds ? new Date(v.seconds * 1000) : new Date(v);
+      if (isNaN(d.getTime())) return '';
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    } catch { return ''; }
+  };
+
+  const aplicarModeloEmLote = async (modelo: ModeloRelatorio, ids: string[]) => {
+    const alvos = (todosDiagnosticos || []).filter(d => ids.includes(d.id));
+    if (alvos.length === 0) return;
+    const horas = (modelo.atividades || []).reduce((acc, a) => acc + horasDeTexto(a?.cargaHoraria), 0);
+    if (!window.confirm(`Aplicar o modelo "${modelo.nome}" (${modelo.atividades.length} atividades${horas ? `, ${formatarHoras(horas)}hs` : ''}) em ${alvos.length} cliente(s)?\n\nAs atividades atuais desses relatórios serão substituídas pelas do modelo, e o Plano de Ação de cada um será atualizado.`)) return;
+    setLoteProgresso({ feitos: 0, total: alvos.length, erros: [], terminado: false });
+    const erros: string[] = [];
+    for (let i = 0; i < alvos.length; i++) {
+      const d = alvos[i];
+      const nome = (todasEmpresas || []).find(e => e.id === d.empresaId)?.nome || d.nomeEmpresa || d.id;
+      try {
+        const aplicado = aplicarModeloAoRelatorio(modelo, d.dataDiagnostico, d.dadosConsultoria);
+        const atvsSan = sanitizeForFirestore(aplicado.atividades);
+        const dadosSan = sanitizeForFirestore(aplicado.dadosConsultoria);
+        const atualizado: Diagnostico = { ...d, cronograma: atvsSan, dadosConsultoria: dadosSan };
+        if (setDiagnosticos) setDiagnosticos(prev => prev.map(x => x.id === d.id ? atualizado : x));
+        if (d.id === selectedDiagnostico.id) {
+          setAtividades(aplicado.atividades);
+          setDadosConsultoria(aplicado.dadosConsultoria);
+          setSelectedDiagnostico(atualizado);
+          syncBaselineRef.current = assinaturaRelatorio(aplicado.atividades, aplicado.dadosConsultoria);
+          setPlanoSugeridoNaoSalvo(false);
+        }
+        saveLocalDiagnosticoReport(d.id, atvsSan, dadosSan).catch(() => {});
+        try {
+          const saved = localStorage.getItem('local_diagnosticos');
+          const parsed = saved ? JSON.parse(saved) : [];
+          if (Array.isArray(parsed) && parsed.some((x: any) => x.id === d.id)) {
+            localStorage.setItem('local_diagnosticos', JSON.stringify(parsed.map((x: any) => x.id === d.id ? atualizado : x)));
+          }
+        } catch { /* armazenamento local cheio ou indisponível */ }
+        const r = await sincronizarTarefasDoPlano(atualizado, aplicado.atividades, aplicado.dadosConsultoria);
+        if (r === 'erro') erros.push(`${nome}: salvo neste aparelho, mas não sincronizou com a nuvem (use "Salvar na Nuvem").`);
+      } catch (e: any) {
+        console.error('[Lote] Erro ao aplicar modelo em', nome, e);
+        erros.push(`${nome}: ${e?.message || 'erro ao aplicar'}`);
+      }
+      setLoteProgresso({ feitos: i + 1, total: alvos.length, erros: [...erros], terminado: false });
+    }
+    setLoteProgresso({ feitos: alvos.length, total: alvos.length, erros, terminado: true });
+    setLoteSelecionados(new Set());
+    playSuccessSound();
+  };
+
   const executarAutoSync = async (pendente: { diag: Diagnostico; atividades: AtividadeCronograma[]; dados: DadosConsultoria }) => {
+    setPlanoSugeridoNaoSalvo(false);
     setAutoSyncStatus('sincronizando');
     persistirRelatorioLocal(pendente.diag, pendente.atividades, pendente.dados);
     const resultado = await sincronizarTarefasDoPlano(pendente.diag, pendente.atividades, pendente.dados);
@@ -2963,6 +3041,7 @@ const CronogramaView = ({
       // As tarefas são casadas por atividade + problema, preservando status, comentários e evidências.
       cancelarAutoSyncPendente();
       syncBaselineRef.current = assinaturaRelatorio(atividadesParaSalvar, dadosParaSalvar);
+      setPlanoSugeridoNaoSalvo(false);
       setAutoSyncStatus('sincronizando');
       sincronizarTarefasDoPlano(selectedDiagnostico, atividadesParaSalvar, dadosParaSalvar)
         .then(resultado => { if (!autoSyncPendenteRef.current) setAutoSyncStatus(resultado); })
@@ -3050,7 +3129,28 @@ const CronogramaView = ({
   const deleteAtividade = (index: number) => {
     const newAtividades = atividades.filter((_, i) => i !== index);
     setAtividades(newAtividades);
+    setAtividadesMarcadas(new Set());
     playSuccessSound();
+  };
+
+  // Seleção de várias atividades para excluir de uma vez
+  const [atividadesMarcadas, setAtividadesMarcadas] = useState<Set<number>>(new Set());
+  // A marcação é por posição: se a lista mudar (reordenar, aplicar modelo, excluir), começa de novo
+  const assinaturaOrdemAtividades = atividades.map(a => a?.nome || '').join('|');
+  useEffect(() => { setAtividadesMarcadas(new Set()); }, [assinaturaOrdemAtividades]);
+  const alternarMarcacaoAtividade = (idx: number) => setAtividadesMarcadas(prev => {
+    const n = new Set(prev);
+    if (n.has(idx)) n.delete(idx); else n.add(idx);
+    return n;
+  });
+  const excluirAtividadesMarcadas = () => {
+    if (atividadesMarcadas.size === 0) return;
+    const numeros = Array.from(atividadesMarcadas).sort((a, b) => a - b).map(i => i + 1).join(', ');
+    if (!window.confirm(`Excluir ${atividadesMarcadas.size} atividade(s) (nº ${numeros})? O Plano de Ação será atualizado.`)) return;
+    const restantes = atividades.filter((_, i) => !atividadesMarcadas.has(i)).map((a, i) => ({ ...a, ordem: i }));
+    setAtividades(restantes);
+    setAtividadesMarcadas(new Set());
+    handleSave({ atividades: restantes, dadosConsultoria });
   };
 
   // Programação Parcial/Final pela CARGA HORÁRIA: as atividades (na ordem) que somam a 1ª metade
@@ -4011,6 +4111,7 @@ const CronogramaView = ({
             const modelosDoCliente = alvoSeg && alvoSeg !== 'geral'
               ? listaModelos.filter(m => normSeg(m?.categoria) === alvoSeg || ((m as any)?.padraoAutomatico && normSeg(m?.nome).includes(alvoSeg)))
               : [];
+            const idPadraoSegmento = idDoModeloPadrao(listaModelos, segmentoCliente);
             if (modelosDoCliente.length === 0) {
               return (
                 <div className="p-5 rounded-xl border border-dashed border-slate-700 bg-slate-800/50 text-sm text-slate-300">
@@ -4021,6 +4122,7 @@ const CronogramaView = ({
               );
             }
             return (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {modelosDoCliente.map((modelo) => {
               const isSelected = selectedModeloId === modelo.id;
@@ -4044,7 +4146,26 @@ const CronogramaView = ({
                         {totalHoras > 0 ? `${formatarHoras(totalHoras)}hs` : `${modelo.atividades.length} atv`} • {modelo.atividades.length} Atividades
                       </span>
                     </div>
-                    <h4 className="font-bold text-sm text-slate-100 mb-1.5">{modelo.nome}</h4>
+                    <h4 className="font-bold text-sm text-slate-100 mb-1.5 flex items-center gap-2 flex-wrap">
+                      {modelo.nome}
+                      {modelo.id === idPadraoSegmento ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30" title="Este é o modelo usado por padrão para este segmento">★ Padrão</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const novaLista = definirComoPadrao(listaModelos, modelo.id);
+                            setModelosRelatorio(novaLista);
+                            salvarModelos(novaLista);
+                          }}
+                          className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-slate-600 text-slate-300 hover:bg-slate-700"
+                          title="Usar este modelo como padrão do segmento"
+                        >
+                          Tornar padrão
+                        </button>
+                      )}
+                    </h4>
                     <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-3">{modelo.descricao}</p>
                   </div>
 
@@ -4064,56 +4185,19 @@ const CronogramaView = ({
                           return;
                         }
 
-                        const totalHorasCalculado = totalHoras > 0 
-                          ? totalHoras 
-                          : atvsModelo.reduce((acc, a) => acc + horasDeTexto(a?.cargaHoraria), 0);
-                        const cargaFormatada = totalHorasCalculado > 0 
-                          ? `${totalHorasCalculado}hs` 
-                          : (dadosConsultoria?.cargaHoraria || `${atvsModelo.length * 4}hs`);
+                        const aplicado = aplicarModeloAoRelatorio(modelo, selectedDiagnostico?.dataDiagnostico, dadosConsultoria);
+                        const cargaFormatada = aplicado.cargaFormatada;
 
                         if (!window.confirm(`Deseja aplicar o modelo "${modelo.nome}" (${atvsModelo.length} atividades, ${cargaFormatada}) a este relatório?`)) {
                           return;
                         }
 
-                        // Preserva integralmente todas as atividades cadastradas no modelo selecionado
-                        const finalized: AtividadeCronograma[] = atvsModelo.map((s, idx) => {
-                          const defaultDate = getActivityDateStr(selectedDiagnostico?.dataDiagnostico, idx);
-                          return {
-                            ...s,
-                            ordem: idx,
-                            status: 'Pendente',
-                            dataInicio: s.dataInicio || defaultDate,
-                            dataFim: s.dataFim || s.dataInicio || defaultDate,
-                            evidencias: []
-                          };
-                        });
-
+                        const finalized: AtividadeCronograma[] = aplicado.atividades;
                         setAtividades(finalized);
                         setEditingActivityIndex(null);
                         setEditingActivity(null);
 
-                        const solucoesLista = finalized
-                          .filter(s => s && (s.nome || s.solucaoProposta))
-                          .map((s, i) => `• Atividade ${i + 1} (${s.nome}): ${s.solucaoProposta || s.descricao || s.nome}`)
-                          .join('\n');
-
-                        const resultadosLista = finalized
-                          .map((s) => (s.resultadoEsperado || s.solucaoProposta || s.nome || '').trim())
-                          .filter(Boolean)
-                          .map(r => r.startsWith('•') ? r : `• ${r}`)
-                          .join('\n');
-
-                        let probsHeader = "PROBLEMAS IDENTIFICADOS:\n• Necessidade de organização das rotinas financeiras, controle por ciclo e apuração de resultados\n\n";
-                        if (dadosConsultoria?.solucoesIndicadas?.includes("PROBLEMAS IDENTIFICADOS:")) {
-                          probsHeader = dadosConsultoria.solucoesIndicadas.split("SOLUÇÕES / AÇÕES PROPOSTAS:")[0];
-                        }
-
-                        const updatedDados: DadosConsultoria = {
-                          ...dadosConsultoria,
-                          cargaHoraria: cargaFormatada,
-                          solucoesIndicadas: `${probsHeader}SOLUÇÕES / AÇÕES PROPOSTAS:\n${solucoesLista}`,
-                          resultadosEsperados: resultadosLista
-                        };
+                        const updatedDados: DadosConsultoria = aplicado.dadosConsultoria;
 
                         setDadosConsultoria(updatedDados);
 
@@ -4126,6 +4210,20 @@ const CronogramaView = ({
                       className={isSelected ? "bg-emerald-600 hover:bg-emerald-500 text-white flex-1 text-xs font-bold" : "bg-slate-700 hover:bg-slate-600 text-slate-200 flex-1 text-xs font-medium"}
                     >
                       <CheckCircle2 size={14} className="mr-1.5" /> Aplicar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedModeloId(modelo.id);
+                        setLoteModeloId(loteModeloId === modelo.id ? null : modelo.id);
+                        setLoteProgresso(null);
+                      }}
+                      className="border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-sky-300 text-xs px-2.5 font-medium"
+                      title="Aplicar este modelo em vários clientes do mesmo segmento de uma vez"
+                    >
+                      <Users size={14} className="mr-1" /> Vários
                     </Button>
                     <Button
                       size="sm"
@@ -4186,6 +4284,99 @@ const CronogramaView = ({
               );
             })}
           </div>
+          {(() => {
+            const modeloLote = modelosDoCliente.find(m => m.id === loteModeloId);
+            if (!modeloLote) return null;
+            const nomeDe = (d: Diagnostico) => (todasEmpresas || []).find(e => e.id === d.empresaId)?.nome || d.nomeEmpresa || 'Cliente sem nome';
+            const filtroNome = normSeg(loteFiltroNome);
+            const candidatos = (todosDiagnosticos || [])
+              .filter(d => normSeg(d.tipoEmpresa) === alvoSeg)
+              .filter(d => {
+                const data = dataDoDiagISO(d.dataDiagnostico);
+                if (loteDe && (!data || data < loteDe)) return false;
+                if (loteAte && (!data || data > loteAte)) return false;
+                if (filtroNome && !normSeg(nomeDe(d)).includes(filtroNome)) return false;
+                return true;
+              })
+              .sort((a, b) => nomeDe(a).localeCompare(nomeDe(b)));
+            const todosMarcados = candidatos.length > 0 && candidatos.every(d => loteSelecionados.has(d.id));
+            const rodando = !!loteProgresso && !loteProgresso.terminado;
+            return (
+              <div className="mt-6 p-5 rounded-xl border border-sky-800/60 bg-slate-950/50">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h4 className="font-bold text-sm text-sky-200">Aplicar “{modeloLote.nome}” em vários clientes</h4>
+                    <p className="text-xs text-slate-400">Clientes do segmento {segmentoCliente}. As atividades atuais serão substituídas e o Plano de Ação de cada um será atualizado.</p>
+                  </div>
+                  <button type="button" onClick={() => setLoteModeloId(null)} className="text-xs text-slate-400 hover:text-white">Fechar</button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3 text-xs">
+                  <label className="flex flex-col gap-1 text-slate-400">Nome
+                    <input value={loteFiltroNome} onChange={e => setLoteFiltroNome(e.target.value)} placeholder="Filtrar por nome" className="p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-slate-400">Diagnóstico de
+                    <input type="date" value={loteDe} onChange={e => setLoteDe(e.target.value)} className="p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-slate-400">até
+                    <input type="date" value={loteAte} onChange={e => setLoteAte(e.target.value)} className="p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100" />
+                  </label>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => setLoteSelecionados(todosMarcados ? new Set() : new Set(candidatos.map(d => d.id)))}
+                      className="w-full p-2 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 font-semibold"
+                    >
+                      {todosMarcados ? 'Desmarcar todos' : `Marcar todos (${candidatos.length})`}
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800">
+                  {candidatos.length === 0 && <p className="p-3 text-xs text-slate-400">Nenhum diagnóstico deste segmento com esses filtros.</p>}
+                  {candidatos.map(d => {
+                    const marcado = loteSelecionados.has(d.id);
+                    const qtd = (d.cronograma || []).filter(a => a?.nome?.trim()).length;
+                    const data = dataDoDiagISO(d.dataDiagnostico);
+                    return (
+                      <label key={d.id} className="flex items-center gap-3 p-2.5 text-xs cursor-pointer hover:bg-slate-900">
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          onChange={() => setLoteSelecionados(prev => {
+                            const n = new Set(prev);
+                            if (n.has(d.id)) n.delete(d.id); else n.add(d.id);
+                            return n;
+                          })}
+                          className="accent-sky-500"
+                        />
+                        <span className="flex-1 text-slate-200 font-medium">{nomeDe(d)}</span>
+                        <span className="text-slate-500">{data ? formatarDataBR(data) : 'sem data'}</span>
+                        <span className={`px-2 py-0.5 rounded-full ${qtd === 0 ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-800 text-slate-300'}`}>{qtd === 0 ? 'sem atividades salvas' : `${qtd} atividades`}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {loteProgresso && (
+                  <div className="mt-3 text-xs">
+                    <p className="text-sky-200 font-semibold">
+                      {loteProgresso.terminado ? `Concluído: ${loteProgresso.feitos - loteProgresso.erros.length} de ${loteProgresso.total} cliente(s) atualizados.` : `Aplicando... ${loteProgresso.feitos} de ${loteProgresso.total}`}
+                    </p>
+                    {loteProgresso.erros.map((e, i) => <p key={i} className="text-amber-300 mt-1">• {e}</p>)}
+                  </div>
+                )}
+                <div className="mt-4 flex justify-end">
+                  <Button
+                    size="sm"
+                    disabled={rodando || loteSelecionados.size === 0}
+                    onClick={() => aplicarModeloEmLote(modeloLote, Array.from(loteSelecionados))}
+                    className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
+                  >
+                    {rodando ? 'Aplicando...' : `Aplicar em ${loteSelecionados.size} cliente(s)`}
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
+          </>
             );
           })()}
         </Card>
@@ -4678,6 +4869,46 @@ const CronogramaView = ({
           })()}
         </Card>
 
+        {planoSugeridoNaoSalvo && atividades.length > 0 && (
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50 text-sm" role="status">
+            <p className="text-amber-800 font-medium flex items-start gap-2">
+              <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+              <span>Este relatório ainda não foi salvo. As atividades abaixo são uma <strong>sugestão</strong> e ainda não aparecem no Plano de Ação (aba Projetos).</span>
+            </p>
+            <Button size="sm" onClick={() => handleSave()} className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0">
+              Salvar e criar o Plano de Ação
+            </Button>
+          </div>
+        )}
+
+        {atividades.length > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-white text-xs">
+            <span className="text-slate-600 font-medium">
+              {atividadesMarcadas.size > 0
+                ? <><strong>{atividadesMarcadas.size}</strong> atividade(s) marcada(s)</>
+                : 'Marque as caixas das atividades para excluir várias de uma vez.'}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAtividadesMarcadas(atividadesMarcadas.size === atividades.length ? new Set() : new Set(atividades.map((_, i) => i)))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                {atividadesMarcadas.size === atividades.length ? 'Desmarcar todas' : 'Marcar todas'}
+              </button>
+              {atividadesMarcadas.size > 0 && (
+                <button
+                  type="button"
+                  onClick={excluirAtividadesMarcadas}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center gap-1.5"
+                >
+                  <Trash2 size={13} /> Excluir marcadas ({atividadesMarcadas.size})
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {atividades.map((atv, idx) => {
           const isConcluida = isAtividadeConcluida(atv.status);
           const isIncluded = isConcluida;
@@ -4698,6 +4929,15 @@ const CronogramaView = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={atividadesMarcadas.has(idx)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => alternarMarcacaoAtividade(idx)}
+                  className="w-4 h-4 accent-rose-600 cursor-pointer"
+                  aria-label={`Marcar a atividade ${idx + 1} para excluir`}
+                  title="Marcar para excluir junto com outras"
+                />
                 <div className={cn(
                   "w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm",
                   isIncluded ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
@@ -4958,6 +5198,11 @@ const CronogramaView = ({
           }}
           onConfirm={async () => {
             if (editingActivityIndex === null || !editingActivity) return;
+            const datasDomingo = [editingActivity.dataInicio, editingActivity.dataFim].filter((d): d is string => !!d && ehDomingo(d));
+            if (datasDomingo.length > 0) {
+              alert(`Não são feitos atendimentos aos domingos. Troque a data ${formatarDataBR(datasDomingo[0])} (domingo) por outro dia.`);
+              return;
+            }
             const idx = editingActivityIndex;
             const isConcluida = isAtividadeConcluida(editingActivity.status);
             const updatedAtv: AtividadeCronograma = {
@@ -5174,6 +5419,11 @@ const CronogramaView = ({
                   onChange={(e) => setEditingActivity({...editingActivity, dataFim: e.target.value})}
                 />
               </div>
+              {[editingActivity.dataInicio, editingActivity.dataFim].some(d => !!d && ehDomingo(d)) && (
+                <p className="col-span-2 text-xs font-semibold text-rose-600" role="alert">
+                  Domingo não é dia de atendimento. Escolha outra data para salvar.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Solução Proposta</label>
@@ -10009,7 +10259,7 @@ import {
   tarefasDasAtividades,
   type AnaliseDiagnostico,
 } from './lib/domain/planoAcao';
-import { carregarModelos, salvarModelos, criarModeloPadrao, garantirModeloPadrao, encontrarModeloDoSegmento, MODELOS_EVENTO } from './lib/domain/modelosRelatorio';
+import { carregarModelos, salvarModelos, criarModeloPadrao, garantirModeloPadrao, encontrarModeloDoSegmento, MODELOS_EVENTO, aplicarModeloAoRelatorio, idDoModeloPadrao, definirComoPadrao } from './lib/domain/modelosRelatorio';
 import { montarRelatorioSegmentos } from './lib/domain/relatorioSegmentos';
 import { gerarPdfDevolutivaCliente, gerarPdfRelatorioSegmentos } from './lib/relatorios/pdfSegmentos';
 import {
@@ -13658,6 +13908,16 @@ export default function App() {
       }
     }
 
+    // Aviso de cliente repetido (mesmo CPF, CNPJ ou nome)
+    const parecidas = empresasParecidas(
+      { nome: empresaForm.nome, razaoSocial: empresaForm.razaoSocial, nomeFantasia: empresaForm.nomeFantasia, cpfRepresentante: empresaForm.cpfRepresentante, cnpj: empresaForm.cnpj },
+      empresas
+    );
+    if (parecidas.length > 0 &&
+      !window.confirm(`Já existe cadastro parecido:\n\n• ${parecidas.slice(0, 5).map(e => e.nome).join('\n• ')}\n\nCadastrar mesmo assim? (Cadastros repetidos geram projetos e relatórios duplicados.)`)) {
+      return;
+    }
+
     isSubmittingEmpresaRef.current = true;
 
     // Fechar modal imediatamente para resposta instantânea na interface
@@ -15292,7 +15552,15 @@ export default function App() {
         status: 'Planejamento',
         tipoEmpresa: sourceDiag.tipoEmpresa || targetEmpresa.tipoEmpresa || 'Geral',
         nomeProjeto: finalProjName,
-        nome: finalProjName
+        nome: finalProjName,
+        // Guarda de onde veio a cópia, para a tela lembrar de revisar as respostas
+        ...(options.includeAnswers ? {
+          replicadoDe: {
+            diagnosticoId: sourceDiagId,
+            empresaNome: empresas.find(e => e.id === sourceDiag.empresaId)?.nome || sourceDiag.nomeEmpresa || '',
+            em: new Date().toISOString()
+          }
+        } : {})
       };
 
       if (options.includeConsultoria && (sourceDiag as any).dadosConsultoria) {
@@ -16921,6 +17189,10 @@ export default function App() {
     if (!empresaId) return;
     if (isCreatingDiagRef.current) {
       console.warn("createDiagnostico já está em execução, bloqueando criação duplicada.");
+      return;
+    }
+    if (dateStr && ehDomingo(dateStr)) {
+      showToast("A data do diagnóstico cai num domingo. Não são feitos atendimentos aos domingos; escolha outra data.", "error");
       return;
     }
     isCreatingDiagRef.current = true;
@@ -20258,6 +20530,10 @@ export default function App() {
                                   <div className="flex items-center justify-between pt-2 border-t border-slate-50">
                                     <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" onClick={(e: any) => {
                                       e.stopPropagation();
+                                      const jaTem = diagnosticos.filter(d => d.empresaId === emp.id).length;
+                                      if (jaTem > 0 && !window.confirm(`${emp.nome} já tem ${jaTem} diagnóstico(s). Criar outro vai gerar mais um projeto para este cliente. Deseja continuar?`)) {
+                                        return;
+                                      }
                                       setSelectedEmpresa(emp);
                                       setModalType('selectAreas');
                                       setModalData(emp);
@@ -20632,6 +20908,29 @@ export default function App() {
                                       {area}
                                     </span>
                                   ))}
+                                </div>
+                              )}
+                              {selectedDiagnostico.replicadoDe && !selectedDiagnostico.replicadoDe.revisado && (
+                                <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800" role="note">
+                                  <AlertTriangle size={13} className="shrink-0" />
+                                  <span>Replicado de {selectedDiagnostico.replicadoDe.empresaNome || 'outro cliente'} — revise as respostas deste cliente.</span>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const marcado = { ...selectedDiagnostico.replicadoDe!, revisado: true };
+                                      const atualizado = { ...selectedDiagnostico, replicadoDe: marcado };
+                                      setSelectedDiagnostico(atualizado);
+                                      setDiagnosticos(prev => prev.map(d => d.id === atualizado.id ? atualizado : d));
+                                      try {
+                                        if (user && atualizado.id) await updateDoc(doc(db, 'diagnosticos', atualizado.id), { replicadoDe: sanitizeForFirestore(marcado) });
+                                      } catch (e) {
+                                        console.warn('[Replicado] Não foi possível marcar como revisado na nuvem:', e);
+                                      }
+                                    }}
+                                    className="underline hover:text-amber-950"
+                                  >
+                                    Marcar como revisado
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -21039,7 +21338,7 @@ export default function App() {
                                                 try {
                                                   const ai = getAI();
                                                   if (!ai) {
-                                                    alert("Chave de Inteligência Artificial não configurada. Por favor, adicione sua Chave (Groq ou Gemini) nas Configurações para usar os recursos de Inteligência Artificial.");
+                                                    alert("Chave de Inteligência Artificial não configurada. Por favor, adicione sua Chave do Gemini nas Configurações para usar os recursos de Inteligência Artificial.");
                                                     return;
                                                   }
                                                   const feedback = await generateAIFeedback(resp.resposta || 'Não', resp.pergunta, resp.problema);
@@ -21595,6 +21894,8 @@ export default function App() {
                 onReplicateActionPlan={replicateActionPlanFromSameActivity}
                 tarefasPlano={tarefasPlano}
                 setTarefasPlano={setTarefasPlano}
+                todosDiagnosticos={diagnosticos}
+                todasEmpresas={empresas}
                 setView={setView}
               />
             </motion.div>
@@ -21642,6 +21943,8 @@ export default function App() {
                 onReplicateActionPlan={replicateActionPlanFromSameActivity}
                 tarefasPlano={tarefasPlano}
                 setTarefasPlano={setTarefasPlano}
+                todosDiagnosticos={diagnosticos}
+                todasEmpresas={empresas}
                 setView={setView}
                 modo="modelos"
               />

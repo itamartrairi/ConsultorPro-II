@@ -121,6 +121,7 @@ export async function setCachedAI(key: string, data: any, ttlDays = 30): Promise
   memoryCache.set(key, { data, timestamp: now });
 
   // 2. Save to IndexedDB
+  let gravouNoIndexedDB = false;
   try {
     const db = await openDB();
     if (db) {
@@ -132,18 +133,86 @@ export async function setCachedAI(key: string, data: any, ttlDays = 30): Promise
         timestamp: now,
         expiresAt
       });
+      gravouNoIndexedDB = true;
     }
   } catch (e) {
     console.warn("[AICache] Error saving to IndexedDB:", e);
   }
 
-  // 3. Save small/critical responses to localStorage as backup
+  // 3. localStorage só quando o IndexedDB não está disponível: o localStorage tem limite de ~5 MB
+  //    e é onde ficam os dados do app (clientes, plano de ação); o cache da IA não deve ocupá-lo.
+  if (!gravouNoIndexedDB) {
+    try {
+      const serialized = JSON.stringify({ data, timestamp: now });
+      if (serialized.length < 50000) {
+        localStorage.setItem(`ai_cache_${key}`, serialized);
+      }
+    } catch {}
+  }
+}
+
+/** Chaves antigas que não são mais usadas e não devem ficar guardadas no navegador. */
+const CHAVES_OBSOLETAS = ['custom_groq_api_key'];
+
+/**
+ * Libera espaço no localStorage: leva as respostas de IA guardadas lá (versões antigas do app)
+ * para o IndexedDB, apaga as cópias do localStorage e remove chaves obsoletas (como a chave
+ * antiga da Groq, que ficava em texto aberto). Seguro para rodar a cada abertura do app.
+ */
+export async function migrarCacheLocalParaIndexedDB(): Promise<{ movidos: number; removidos: number }> {
+  let movidos = 0;
+  let removidos = 0;
+  if (typeof window === 'undefined' || !window.localStorage) return { movidos, removidos };
+
+  CHAVES_OBSOLETAS.forEach((k) => {
+    try {
+      if (localStorage.getItem(k) !== null) {
+        localStorage.removeItem(k);
+        removidos++;
+      }
+    } catch {}
+  });
+
+  const chaves: string[] = [];
   try {
-    const serialized = JSON.stringify({ data, timestamp: now });
-    if (serialized.length < 50000) {
-      localStorage.setItem(`ai_cache_${key}`, serialized);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('ai_cache_')) chaves.push(k);
     }
-  } catch {}
+  } catch {
+    return { movidos, removidos };
+  }
+  if (chaves.length === 0) return { movidos, removidos };
+
+  const db = await openDB();
+  if (!db) return { movidos, removidos }; // sem IndexedDB: mantém o cache onde está
+
+  for (const k of chaves) {
+    try {
+      const bruto = localStorage.getItem(k);
+      if (bruto) {
+        const parsed = JSON.parse(bruto);
+        const key = k.slice('ai_cache_'.length);
+        await new Promise<void>((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put({ key, data: parsed?.data, timestamp: parsed?.timestamp || Date.now() });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+            tx.onabort = () => resolve();
+          } catch {
+            resolve();
+          }
+        });
+        movidos++;
+      }
+      localStorage.removeItem(k);
+      removidos++;
+    } catch {
+      try { localStorage.removeItem(k); removidos++; } catch {}
+    }
+  }
+  return { movidos, removidos };
 }
 
 /**

@@ -80,6 +80,12 @@ export function getActivityDateStr(diagDate: any, index: number): string {
   }
 
   const result = new Date(base.getTime());
+  result.setHours(12, 0, 0, 0);
   result.setDate(result.getDate() + index * 7);
-  return result.toISOString().split('T')[0];
+  // Não há atendimento aos domingos: se cair num domingo, vai para a segunda-feira seguinte.
+  if (result.getDay() === 0) result.setDate(result.getDate() + 1);
+  const y = result.getFullYear();
+  const m = String(result.getMonth() + 1).padStart(2, '0');
+  const d = String(result.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
