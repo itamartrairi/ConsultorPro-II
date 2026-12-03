@@ -1401,7 +1401,7 @@ const DadosConsultoriaView = ({
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Cabeçalho fixo no topo ao rolar */}
-      <div className="sticky top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 print:static">
+      <div className="lg:sticky lg:top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 print:static">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
         <div className="flex items-center gap-3 min-w-0">
           <Button variant="ghost" onClick={() => setView(selectedDiagnostico ? 'cronograma' : 'companies')} className="px-2 shrink-0" title="Voltar">
@@ -3787,7 +3787,7 @@ const CronogramaView = ({
     <div className="space-y-6">
       {/* Cabeçalho do Relatório (título, botões e logotipo) fixo no topo ao rolar */}
       {!isModoModelos && (
-      <div className="sticky top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 -mx-2 px-2 space-y-3 rounded-b-2xl transition-all print:static">
+      <div className="lg:sticky lg:top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 -mx-2 px-2 space-y-3 rounded-b-2xl transition-all print:static">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <Button variant="ghost" onClick={() => setView?.('dashboard')} className="px-2 shrink-0" title="Voltar">
@@ -6479,7 +6479,7 @@ const RelatorioView = ({
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-8">
       {/* Cabeçalho fixo no topo ao rolar (título, cliente, logotipo e impressão) */}
-      <div className="sticky top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 space-y-3 print:hidden">
+      <div className="lg:sticky lg:top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-3 space-y-3 print:hidden">
       <div className="flex items-center gap-3 min-w-0">
         {onVoltar && (
           <Button variant="ghost" onClick={onVoltar} className="px-2 shrink-0" title="Voltar">
@@ -18041,7 +18041,7 @@ export default function App() {
     return (
       <div className="space-y-6">
         {/* Cabeçalho, abas e filtros fixos no topo */}
-        <div className="sticky top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-2 -mx-2 px-2 transition-all">
+        <div className="lg:sticky lg:top-[var(--sticky-offset,72px)] z-20 bg-slate-50 -mt-3 pt-2 pb-2 -mx-2 px-2 transition-all">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
             <h1 className="text-2xl font-black leading-tight text-slate-800 tracking-tight">Biblioteca de Conhecimento</h1>
@@ -20357,7 +20357,7 @@ export default function App() {
                     return (
                       <>
                         {/* Cabeçalho e Painel de Filtros Fixados (Sticky) */}
-                        <div className="sticky top-[var(--sticky-offset,72px)] z-20 bg-slate-50 pt-2 pb-1 mb-6 -mx-2 px-2 rounded-b-2xl transition-all">
+                        <div className="lg:sticky lg:top-[var(--sticky-offset,72px)] z-20 bg-slate-50 pt-2 pb-1 mb-6 -mx-2 px-2 rounded-b-2xl transition-all">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
                             <div>
                               <h2 className="text-2xl font-bold">Empresas</h2>
