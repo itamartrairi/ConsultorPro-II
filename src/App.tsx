@@ -19103,6 +19103,10 @@ export default function App() {
   const atualizarAlturasFixas = () => {
     const main = document.getElementById('main-scroll');
     if (!main) return;
+    // No celular existe um cabeçalho fixo (lg:hidden); as outras barras fixas precisam ficar
+    // abaixo dele, senão deslizam por baixo e as abas somem. No desktop ele não ocupa espaço.
+    const header = document.getElementById('mobile-app-header');
+    const hHeader = header && header.offsetParent !== null ? Math.round(header.getBoundingClientRect().height) : 0;
     const topo = main.querySelector<HTMLElement>('[data-fixo="topo"]');
     const abas = main.querySelector<HTMLElement>('[data-fixo="abas"]');
     const hTopo = topo ? Math.round(topo.getBoundingClientRect().height) : 0;
@@ -19110,10 +19114,11 @@ export default function App() {
     // Usa a margem real abaixo da barra de abas: assim a barra fixa de cada tela já começa
     // na posição em que vai ficar presa e não "pula" ao rolar.
     const mAbas = abas ? Math.round(parseFloat(getComputedStyle(abas).marginBottom) || 0) : 0;
-    main.style.setProperty('--topbar-h', `${hTopo}px`);
-    main.style.setProperty('--sticky-offset', `${hTopo + hAbas + mAbas || 72}px`);
+    main.style.setProperty('--mobile-header-h', `${hHeader}px`);
+    main.style.setProperty('--topbar-h', `${hHeader + hTopo}px`);
+    main.style.setProperty('--sticky-offset', `${hHeader + hTopo + hAbas + mAbas || 72}px`);
     const mTopo = topo ? parseFloat(getComputedStyle(topo).marginBottom) || 0 : 0;
-    const topOffset = hTopo + (hAbas ? hAbas + mAbas : mTopo);
+    const topOffset = hHeader + hTopo + (hAbas ? hAbas + mAbas : mTopo);
     main.style.setProperty('--diagnosis-header-offset', `${topOffset}px`);
   };
   const registrarBarraFixa = (el: HTMLElement | null) => {
@@ -19624,7 +19629,7 @@ export default function App() {
 
         <main id="main-scroll" style={{ overflowAnchor: view === 'diagnosis' || view === 'dashboard' ? 'none' : undefined }} className="flex-1 h-screen overflow-y-auto relative print:h-auto print:overflow-visible print:block print:static">
           {/* Mobile Header */}
-          <header className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between print:hidden">
+          <header id="mobile-app-header" className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between print:hidden">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 bg-emerald-600 text-white rounded-lg flex items-center justify-center shadow-lg shadow-emerald-200">
                 <BarChart3 size={18} />
@@ -19644,7 +19649,7 @@ export default function App() {
 
           <div className="max-w-7xl mx-auto p-6 lg:p-10 print:p-0 print:max-w-none">
             {/* Top Bar - Modo de Salvamento (Nuvem vs. Local) - Fixada no Topo (Sticky) */}
-            <div ref={registrarBarraFixa} data-fixo="topo" className={cn("sticky top-0 z-30 bg-slate-50 -mt-6 lg:-mt-10 pt-3 pb-3 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-4 print:hidden transition-all shadow-xs", view === "diagnosis" || view === "dashboard" || view === "kanban" || view === "plan" ? "mb-3 lg:mb-0 lg:-mx-10 lg:px-10" : "mb-3")}>
+            <div ref={registrarBarraFixa} data-fixo="topo" style={{ top: 'var(--mobile-header-h, 0px)' }} className={cn("sticky z-30 bg-slate-50 -mt-6 lg:-mt-10 pt-3 pb-3 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-4 print:hidden transition-all shadow-xs", view === "diagnosis" || view === "dashboard" || view === "kanban" || view === "plan" ? "mb-3 lg:mb-0 lg:-mx-10 lg:px-10" : "mb-3")}>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-xs font-bold">
                   <button
