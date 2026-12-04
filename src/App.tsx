@@ -20163,7 +20163,7 @@ export default function App() {
                     </div>
                     <FocoInteracaoPanel
                       empresas={empresas}
-                      atendimentos={diagnosticos}
+                      atendimentos={atendimento ? [atendimento] : filtrados}
                       atendimentoInicial={atendimento?.id}
                       descreverAtendimento={(item) => [
                         empresas.find((empresa) => empresa.id === item.empresaId)?.nome || item.nomeEmpresa,
