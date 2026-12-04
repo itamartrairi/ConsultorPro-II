@@ -38,6 +38,8 @@ function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefi
       duracao: atividade.cargaHoraria,
       inicio: atividade.dataInicio,
       fim: atividade.dataFim,
+      horaInicio: atividade.horaInicio,
+      horaFim: atividade.horaFim,
     })),
   };
 }

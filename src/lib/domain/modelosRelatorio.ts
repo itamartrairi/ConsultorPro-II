@@ -67,7 +67,7 @@ export function encontrarModeloDoSegmento(lista: ModeloRelatorio[], segmento?: s
 /** Remove dados específicos do cliente (datas, status, evidências, KPIs) para servir de modelo. */
 export function paraModelo(atividades: AtividadeCronograma[]): AtividadeCronograma[] {
   return (atividades || []).map((a, i) => {
-    const { dataInicio, dataFim, evidencias, progressoKPI, metaKPI, ...resto } = a as any;
+    const { dataInicio, dataFim, horaInicio, horaFim, evidencias, progressoKPI, metaKPI, ...resto } = a as any;
     return { ...resto, status: 'Pendente', ordem: i } as AtividadeCronograma;
   });
 }

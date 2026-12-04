@@ -1447,6 +1447,8 @@ export interface TarefaGerada {
   resultadoEsperado: string;
   dataInicio?: string;
   dataFim?: string;
+  horaInicio?: string;
+  horaFim?: string;
   /** Atividade do cronograma a que a tarefa pertence. */
   atividade: string;
   atividadeOrdem: number;
@@ -1471,6 +1473,8 @@ export function tarefasDasAtividades(atividades: AtividadeCronograma[]): TarefaG
         resultadoEsperado: atv.resultadoEsperado || '',
         dataInicio: atv.dataInicio,
         dataFim: atv.dataFim,
+        ...(atv.horaInicio ? { horaInicio: atv.horaInicio } : {}),
+        ...(atv.horaFim ? { horaFim: atv.horaFim } : {}),
         atividade: atv.nome,
         atividadeOrdem,
       });
@@ -1502,6 +1506,8 @@ export function tarefasDasAtividades(atividades: AtividadeCronograma[]): TarefaG
         resultadoEsperado: p.resultadoEsperado,
         dataInicio: atv.dataInicio,
         dataFim: atv.dataFim,
+        ...(atv.horaInicio ? { horaInicio: atv.horaInicio } : {}),
+        ...(atv.horaFim ? { horaFim: atv.horaFim } : {}),
         atividade: atv.nome,
         atividadeOrdem,
         criticidade: p.nivel,
