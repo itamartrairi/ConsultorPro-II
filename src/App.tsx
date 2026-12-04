@@ -12549,6 +12549,7 @@ export default function App() {
     const unsubEmpresas = onSnapshot(qEmpresas, (snap) => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() } as Empresa));
       docs.sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+      if (isMobileClientsPage) setMobileClientList({ uid: user.uid, records: docs });
       setEmpresas(prev => {
         const cloudIds = new Set(docs.map(d => d.id));
         const cloudCnpjs = new Set(docs.map(d => d.cnpj ? cleanDigits(d.cnpj) : '').filter(Boolean));
@@ -12574,7 +12575,10 @@ export default function App() {
           return updated ? { ...prev, ...updated } : prev;
         });
       }
-    }, (error) => handleFirestoreError(error, OperationType.LIST, 'empresas'));
+    }, (error) => {
+      if (isMobileClientsPage) setMobileClientList({ uid: user.uid });
+      handleFirestoreError(error, OperationType.LIST, 'empresas');
+    });
 
     // As credenciadas operacionais do consultor SEMPRE são filtradas por ownerId == user.uid
     const qCredenciadas = query(collection(db, 'empresas_credenciadas'), where('ownerId', '==', user.uid));
@@ -12802,9 +12806,8 @@ export default function App() {
     setIsModalOpen(true);
   };
 
-  const copyEmpresaLink = async (empresaId: string) => {
-    const url = new URL(window.location.pathname, window.location.origin);
-    url.searchParams.set('cadastro', empresaId);
+  const copyEmpresaLink = async () => {
+    const url = new URL('/clientes-mobile', window.location.origin);
     try {
       await navigator.clipboard.writeText(url.href);
       showToast('Link copiado. Abra no celular e entre na mesma conta de trabalho.');
@@ -12814,6 +12817,10 @@ export default function App() {
   };
 
   const [linkedEmpresaId] = useState(() => new URLSearchParams(window.location.search).get('cadastro'));
+  const isMobileClientsPage = window.location.pathname.replace(/\/$/, '') === '/clientes-mobile';
+  const isMobileEmpresaForm = isMobileClientsPage || !!linkedEmpresaId;
+  const [mobileClientList, setMobileClientList] = useState<{ uid: string; records?: Empresa[] }>();
+  const [newMobileEmpresa, setNewMobileEmpresa] = useState<{ id: string; uid: string }>();
   const [linkedLoadAttempt, setLinkedLoadAttempt] = useState(0);
   const [linkedError, setLinkedError] = useState('');
   const [linkedSaveStatus, setLinkedSaveStatus] = useState('');
@@ -14060,7 +14067,9 @@ export default function App() {
   };
 
   const saveLinkedEmpresa = async () => {
-    if (isSubmittingEmpresaRef.current || !user || !modalData || modalData.ownerId !== user.uid || modalData.id !== linkedEmpresaId) return;
+    if (isSubmittingEmpresaRef.current || isPreparingEmpresaPhoto || !user) return;
+    const draft = !linkedEmpresaId && isMobileClientsPage && newMobileEmpresa?.uid === user.uid ? newMobileEmpresa : undefined;
+    if (!draft && (!linkedEmpresaId || modalData?.ownerId !== user.uid || modalData.id !== linkedEmpresaId)) return;
     const name = empresaForm.razaoSocial?.trim();
     if (!name) {
       setLinkedSaveStatus('Informe o nome ou a razão social.');
@@ -14069,7 +14078,7 @@ export default function App() {
 
     const changes = Object.fromEntries(Object.entries(empresaForm).filter(([key, value]) => {
       if (key === 'id' || key === 'ownerId') return false;
-      const original = key === 'razaoSocial' ? modalData.razaoSocial || modalData.nome
+      const original = draft ? undefined : key === 'razaoSocial' ? modalData.razaoSocial || modalData.nome
         : key === 'tipoEmpresa' ? modalData.tipoEmpresa || 'Geral' : modalData[key];
       return value !== original && (value != null && value !== '' || original != null && original !== '');
     }));
@@ -14094,9 +14103,20 @@ export default function App() {
     setSavingLinkedEmpresa(true);
     setLinkedSaveStatus('');
     try {
-      await updateDoc(doc(db, 'empresas', modalData.id), { ...changes, updatedAt: new Date().toISOString() });
-      setModalData({ ...modalData, ...changes });
-      setLinkedSaveStatus('Alterações salvas na nuvem.');
+      if (draft) {
+        await setDoc(doc(db, 'empresas', draft.id), sanitizeForFirestore({
+          ...changes,
+          ownerId: user.uid,
+          dataCadastro: serverTimestamp(),
+        }));
+        setNewMobileEmpresa(undefined);
+        setEmpresaForm({});
+        showToast('Cliente cadastrado e salvo na nuvem.', 'success');
+      } else {
+        await updateDoc(doc(db, 'empresas', modalData.id), { ...changes, updatedAt: new Date().toISOString() });
+        setModalData({ ...modalData, ...changes });
+        setLinkedSaveStatus('Alterações salvas na nuvem.');
+      }
     } catch {
       setLinkedSaveStatus('Falha ao salvar na nuvem. Seus dados continuam no formulário para tentar novamente.');
     } finally {
@@ -18991,7 +19011,7 @@ export default function App() {
     }
   };
 
-  if (view === 'landing' && !user) return <LandingPage setView={setView} />;
+  if (view === 'landing' && !user && !isMobileEmpresaForm) return <LandingPage setView={setView} />;
   if (view === 'checkout') {
     const selectedPlan = (localStorage.getItem('selected_plan') as 'monthly' | 'annual') || 'annual';
     return <CheckoutPage setView={setView} plan={selectedPlan} />;
@@ -19134,10 +19154,10 @@ export default function App() {
     requestAnimationFrame(atualizarAlturasFixas);
   };
 
-  const empresaFields = (isModalOpen || linkedEmpresaId) ? (
-          <div className={linkedEmpresaId ? "grid gap-4 text-slate-700 [&_input:not([type=file])]:text-base" : "grid grid-cols-1 lg:grid-cols-12 gap-6 text-slate-700"}>
+  const empresaFields = (isModalOpen || isMobileEmpresaForm) ? (
+          <div className={isMobileEmpresaForm ? "grid gap-4 text-slate-700 [&_input:not([type=file])]:text-base" : "grid grid-cols-1 lg:grid-cols-12 gap-6 text-slate-700"}>
             {/* LADO ESQUERDO: Identificação do Cliente */}
-            <div className={linkedEmpresaId ? "space-y-4" : "lg:col-span-7 space-y-4"}>
+            <div className={isMobileEmpresaForm ? "space-y-4" : "lg:col-span-7 space-y-4"}>
               <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-4">
                 <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
                   <span className="flex items-center justify-center w-5 h-5 bg-sky-50 rounded-full text-sky-600 text-[10px]">1</span>
@@ -19152,7 +19172,7 @@ export default function App() {
                       className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
                       value={empresaForm.razaoSocial || ''}
                       onChange={(e) => setEmpresaForm({...empresaForm, razaoSocial: e.target.value})}
-                      autoFocus={!linkedEmpresaId}
+                      autoFocus={!isMobileEmpresaForm}
                     />
                   </div>
 
@@ -19417,8 +19437,8 @@ export default function App() {
             </div>
 
             {/* LADO DIREITO: Contato, Endereço e Representação */}
-            <div className={linkedEmpresaId ? "contents" : "lg:col-span-5 space-y-4"}>
-              <div className={`bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-3 ${linkedEmpresaId ? "order-first" : ""}`}>
+            <div className={isMobileEmpresaForm ? "contents" : "lg:col-span-5 space-y-4"}>
+              <div className={`bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-3 ${isMobileEmpresaForm ? "order-first" : ""}`}>
                 <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider">Foto do cliente ou da empresa</h4>
                 {empresaForm.fotoDataUrl && (
                   <img src={empresaForm.fotoDataUrl} alt="Prévia da foto do cadastro" className="max-h-40 w-full rounded-xl object-contain bg-white" />
@@ -19447,11 +19467,11 @@ export default function App() {
                       disabled={isPreparingEmpresaPhoto}
                     />
                   </label>
-                  {!linkedEmpresaId && modalType === 'edit' && empresaForm.id && (
+                  {!isMobileEmpresaForm && modalType === 'edit' && empresaForm.id && (
                     <button
                       type="button"
                       className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50"
-                      onClick={() => void copyEmpresaLink(empresaForm.id!)}
+                      onClick={() => void copyEmpresaLink()}
                     >
                       Copiar link para celular
                     </button>
@@ -19572,17 +19592,101 @@ export default function App() {
           </div>
   ) : null;
 
-  if (linkedEmpresaId) {
-    const linkedReady = modalData?.id === linkedEmpresaId && modalData?.ownerId === user.uid;
+  if (isMobileClientsPage && !linkedEmpresaId && newMobileEmpresa?.uid !== user.uid) {
+    const list = mobileClientList?.uid === user.uid ? mobileClientList : undefined;
+    const search = empresaSearchTerm.trim().toLocaleLowerCase('pt-BR');
+    const searchDigits = cleanDigits(search);
+    const matches = list?.records?.filter(record =>
+      [record.nome, record.razaoSocial, record.nomeFantasia, record.cnpj, record.cpfRepresentante].some(
+        value => value?.toLocaleLowerCase('pt-BR').includes(search),
+      ) || (searchDigits && /^[\d.\/\s-]+$/.test(search) &&
+        [record.cnpj, record.cpfRepresentante].some(value => value && cleanDigits(value).includes(searchDigits))),
+    );
+
+    return (
+      <main className="min-h-dvh bg-slate-50 text-slate-900">
+        <div className="mx-auto max-w-xl space-y-4 px-4 py-5">
+          <header className="space-y-3">
+            <h1 className="text-2xl font-bold">Cadastro de clientes</h1>
+            <Button className="min-h-12 w-full" onClick={() => {
+              setModalType('create');
+              setEmpresaForm({ tipoEmpresa: 'Geral' });
+              setCustomEmpresaType('');
+              setLinkedSaveStatus('');
+              setNewMobileEmpresa({ id: doc(collection(db, 'empresas')).id, uid: user.uid });
+            }}>
+              <Plus size={18} /> Novo cliente
+            </Button>
+          </header>
+          <label className="block space-y-1.5 text-sm font-semibold">
+            <span>Buscar cliente</span>
+            <input
+              type="search"
+              value={empresaSearchTerm}
+              onChange={event => setEmpresaSearchTerm(event.target.value)}
+              placeholder="Nome, razão social, CPF ou CNPJ"
+              className="block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"
+            />
+          </label>
+          {!list && <p role="status">Carregando clientes…</p>}
+          {list && !list.records && (
+            <div className="space-y-2">
+              <p role="status">Não foi possível carregar os clientes desta conta.</p>
+              <Button onClick={() => window.location.reload()}>Tentar novamente</Button>
+            </div>
+          )}
+          {matches?.length === 0 && (
+            <p role="status">{search ? 'Nenhum cliente encontrado na busca.' : 'Nenhum cliente cadastrado nesta conta.'}</p>
+          )}
+          <ul className="space-y-2">
+            {matches?.map(record => (
+              <li key={record.id}>
+                <a href={`/clientes-mobile?cadastro=${encodeURIComponent(record.id)}`}
+                  className="flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                  {record.fotoDataUrl && <img src={record.fotoDataUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />}
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="block font-semibold">{record.razaoSocial || record.nome}</span>
+                    {record.nomeFantasia && <span className="block text-sm text-slate-600">{record.nomeFantasia}</span>}
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold text-sky-700">Editar</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          {temContaPropria && acessoDisponivel && (
+            <Button variant="outline" onClick={() => alternarContaDeTrabalho(!!consultorAcesso)}>Trocar conta de trabalho</Button>
+          )}
+          <Button variant="outline" onClick={() => signOut(auth)}>Sair da conta</Button>
+        </div>
+        <ToastContainer toasts={toasts} onDismiss={removeToast} />
+      </main>
+    );
+  }
+
+  if (isMobileEmpresaForm) {
+    const creating = isMobileClientsPage && !linkedEmpresaId && newMobileEmpresa?.uid === user.uid;
+    const linkedReady = !!linkedEmpresaId && modalData?.id === linkedEmpresaId && modalData?.ownerId === user.uid;
     return (
       <main className="min-h-dvh bg-slate-50 text-slate-900">
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto max-w-xl px-4 py-4">
-            <h1 className="text-xl font-bold">Cadastro do cliente</h1>
+            <a href="/clientes-mobile" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-sky-700"
+              onClick={event => {
+                if (savingLinkedEmpresa || creating) event.preventDefault();
+                if (savingLinkedEmpresa || !creating) return;
+                empresaPhotoRequest.current++;
+                setIsPreparingEmpresaPhoto(false);
+                setNewMobileEmpresa(undefined);
+              }}
+              aria-disabled={savingLinkedEmpresa}
+            >
+              Voltar à lista de clientes
+            </a>
+            <h1 className="text-xl font-bold">{creating ? 'Novo cliente' : 'Cadastro do cliente'}</h1>
             {linkedReady && <p className="mt-1 break-words text-sm text-slate-600">{modalData.razaoSocial || modalData.nome}</p>}
           </div>
         </header>
-        {linkedReady ? (
+        {creating || linkedReady ? (
           <>
             <fieldset disabled={savingLinkedEmpresa} className="mx-auto min-w-0 max-w-xl px-3 py-4 sm:px-5">
               {empresaFields}
@@ -19591,7 +19695,7 @@ export default function App() {
               <div className="mx-auto max-w-xl">
                 {linkedSaveStatus && <p role="status" className="mb-2 text-sm text-slate-700">{linkedSaveStatus}</p>}
                 <Button className="min-h-12 w-full" onClick={saveLinkedEmpresa} disabled={savingLinkedEmpresa || isPreparingEmpresaPhoto}>
-                  {savingLinkedEmpresa ? 'Salvando na nuvem…' : 'Salvar alterações'}
+                  {savingLinkedEmpresa ? 'Salvando na nuvem…' : creating ? 'Salvar cliente' : 'Salvar alterações'}
                 </Button>
               </div>
             </footer>
