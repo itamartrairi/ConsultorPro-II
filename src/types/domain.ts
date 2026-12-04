@@ -110,6 +110,10 @@ export interface AtividadeCronograma {
   prioridade: 'Baixa' | 'Média' | 'Alta';
   dataInicio?: string;
   dataFim?: string;
+  /** Hora inicial do atendimento (HH:MM). */
+  horaInicio?: string;
+  /** Hora final do atendimento (HH:MM). */
+  horaFim?: string;
   progressoKPI?: number;
   metaKPI?: number;
   evidencias?: string[];
@@ -222,6 +226,8 @@ export interface TarefaPlanoAcao {
   dataInicio?: any;
   dataFim?: any;
   dataVencimento?: any;
+  horaInicio?: string;
+  horaFim?: string;
   responsavel: string;
   ownerId: string;
   ordem?: number;

@@ -525,6 +525,8 @@ function montarTarefasDoPlano(
       dataInicio: inicio,
       dataFim: fim,
       dataVencimento: fim,
+      ...(t.horaInicio ? { horaInicio: t.horaInicio } : {}),
+      ...(t.horaFim ? { horaFim: t.horaFim } : {}),
       ownerId,
       ordem: i,
       atividade: t.atividade,
@@ -3526,6 +3528,18 @@ const CronogramaView = ({
           { content: 'Descrição', styles: { fontStyle: 'bold' } },
           { content: cleanedDesc || '' }
         ]);
+        if (atv.dataInicio || atv.horaInicio || atv.horaFim) {
+          const dataAtv = atv.dataInicio ? formatarDataBR(atv.dataInicio) : '';
+          const dataFimAtv = atv.dataFim && atv.dataFim !== atv.dataInicio ? formatarDataBR(atv.dataFim) : '';
+          const horario = atv.horaInicio && atv.horaFim
+            ? `das ${atv.horaInicio} às ${atv.horaFim}`
+            : atv.horaInicio ? `início às ${atv.horaInicio}` : atv.horaFim ? `término às ${atv.horaFim}` : '';
+          const textoData = [dataFimAtv ? `${dataAtv} a ${dataFimAtv}` : dataAtv, horario].filter(Boolean).join(', ');
+          atividadesBody.push([
+            { content: 'Data e horário', styles: { fontStyle: 'bold' } },
+            { content: textoData }
+          ]);
+        }
         atividadesBody.push([
           { content: `Carga horária desta atividade: ${(atv.cargaHoraria || '0').toString().replace(/h/gi, '')} hs`, styles: { fontStyle: 'bold' } },
           { content: `Status da atividade: ${atv.status || 'Concluído'}`, styles: { fontStyle: 'bold', textColor: (atv.status || '').toLowerCase().includes('conclu') ? [5, 150, 105] : [71, 85, 105] } }
@@ -5105,6 +5119,11 @@ const CronogramaView = ({
                     ) : (
                       "A definir"
                     )}
+                    {(atv.horaInicio || atv.horaFim) && (
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {atv.horaInicio || '...'} às {atv.horaFim || '...'}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -5202,6 +5221,12 @@ const CronogramaView = ({
             const datasDomingo = [editingActivity.dataInicio, editingActivity.dataFim].filter((d): d is string => !!d && ehDomingo(d));
             if (datasDomingo.length > 0) {
               alert(`Não são feitos atendimentos aos domingos. Troque a data ${formatarDataBR(datasDomingo[0])} (domingo) por outro dia.`);
+              return;
+            }
+            if (editingActivity.horaInicio && editingActivity.horaFim
+                && (editingActivity.dataInicio || '') === (editingActivity.dataFim || editingActivity.dataInicio || '')
+                && editingActivity.horaFim <= editingActivity.horaInicio) {
+              alert('A hora final precisa ser depois da hora inicial.');
               return;
             }
             const idx = editingActivityIndex;
@@ -5418,6 +5443,24 @@ const CronogramaView = ({
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                   value={editingActivity.dataFim || ''}
                   onChange={(e) => setEditingActivity({...editingActivity, dataFim: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Hora Inicial</label>
+                <input 
+                  type="time"
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                  value={editingActivity.horaInicio || ''}
+                  onChange={(e) => setEditingActivity({...editingActivity, horaInicio: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Hora Final</label>
+                <input 
+                  type="time"
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                  value={editingActivity.horaFim || ''}
+                  onChange={(e) => setEditingActivity({...editingActivity, horaFim: e.target.value})}
                 />
               </div>
               {[editingActivity.dataInicio, editingActivity.dataFim].some(d => !!d && ehDomingo(d)) && (
