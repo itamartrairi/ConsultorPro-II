@@ -9,8 +9,8 @@ interface FocoInteracaoPanelProps {
   descreverAtendimento: (atendimento: Diagnostico) => string;
 }
 
-const pedidoChatGPT = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, em Relatórios → FOCO · Interações com IA. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
-const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoChatGPT)}`;
+const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, em Relatórios → FOCO · Interações com IA. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
+const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoLeitura)}`;
 
 function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefined, incluirDocumentos: boolean) {
   const dados = atendimento.dadosConsultoria;
@@ -108,7 +108,7 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={incluirDocumentos}
             onChange={(event) => setIncluirDocumentos(event.target.checked)} />
-          Incluir CPF e CNPJ no lote compartilhado com o ChatGPT
+          Incluir CPF e CNPJ no lote compartilhado com a IA
         </label>
         {semDados.length > 0 && (
           <p>Revise a seleção. Há atendimentos sem identificação do cliente ou sem atividades concluídas no relatório: {semDados.map(({ rotulo }) => rotulo).join('; ')}.</p>
@@ -117,9 +117,17 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
           <>
             <h3 className="font-semibold">Lote preparado para o FOCO</h3>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 p-3">{tarefa}</pre>
-            <a className="inline-block rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
-              href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
-            <p>Mantenha esta aba aberta e compartilhe-a com o ChatGPT para ele ler o lote no Consultor Pro.</p>
+            <div className="flex flex-wrap gap-2">
+              <a className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
+                href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
+              <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
+                href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Abrir Claude para ler o lote</a>
+            </div>
+            <p>Mantenha esta aba aberta. Na IA escolhida, autorize o acesso à aba do Consultor Pro para ler o lote.</p>
+            <details>
+              <summary className="cursor-pointer font-medium">Pedido de leitura para o Claude</summary>
+              <p className="mt-2 select-all">{pedidoLeitura}</p>
+            </details>
           </>
         )}
       </div>
