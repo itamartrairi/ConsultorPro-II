@@ -2,37 +2,29 @@ import { useState } from 'react';
 import { isAtividadeNoRelatorio } from '../lib/domain/planoAcao';
 import type { Diagnostico, Empresa } from '../types/domain';
 
-const focoUrl = 'https://sebraecrm.my.salesforce.com/';
-
 interface FocoInteracaoPanelProps {
-  empresa?: Empresa;
-  atendimento: Diagnostico;
+  empresas: Empresa[];
+  atendimentos: Diagnostico[];
+  atendimentoInicial?: string;
+  descreverAtendimento: (atendimento: Diagnostico) => string;
 }
 
-export function FocoInteracaoPanel({ empresa, atendimento }: FocoInteracaoPanelProps) {
-  const [status, setStatus] = useState('');
-  const [incluirDocumentos, setIncluirDocumentos] = useState(false);
+const pedidoChatGPT = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, em Relatórios → FOCO · Interações com IA. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
+const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoChatGPT)}`;
+
+function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefined, incluirDocumentos: boolean) {
   const dados = atendimento.dadosConsultoria;
-  const cronograma = (atendimento.cronograma ?? []).filter((atividade) => atividade?.nome?.trim() || atividade?.descricao?.trim());
-  const atividades = cronograma.filter(isAtividadeNoRelatorio);
   const nomes = [...new Set(
     [empresa?.razaoSocial, empresa?.nomeFantasia, empresa?.nome, dados?.razaoSocial, atendimento.nomeEmpresa]
       .map((nome) => nome?.trim())
       .filter((nome): nome is string => Boolean(nome)),
   )];
-  const cnpj = empresa?.cnpj?.trim() || dados?.cnpj?.trim();
   const cpf = empresa?.cpfRepresentante?.trim();
-  const criterios = [
-    ...nomes.map((nome) => ({ label: 'Nome', value: nome })),
-    ...(cpf ? [{ label: 'CPF do representante', value: cpf }] : []),
-    ...(cnpj ? [{ label: 'CNPJ', value: cnpj }] : []),
-  ];
-
-  const lote = {
-    cliente: {
-      nomes,
-      ...(incluirDocumentos ? { cpfRepresentante: cpf, cnpj } : {}),
-    },
+  const cnpj = empresa?.cnpj?.trim() || dados?.cnpj?.trim();
+  const cronograma = (atendimento.cronograma ?? []).filter((atividade) => atividade?.nome?.trim() || atividade?.descricao?.trim());
+  const atividades = cronograma.filter(isAtividadeNoRelatorio);
+  return {
+    cliente: { nomes, ...(incluirDocumentos ? { cpfRepresentante: cpf, cnpj } : {}) },
     consultoria: {
       projeto: atendimento.nomeProjeto || atendimento.nome,
       codigoSgf: dados?.codigoSgf,
@@ -48,81 +40,88 @@ export function FocoInteracaoPanel({ empresa, atendimento }: FocoInteracaoPanelP
       fim: atividade.dataFim,
     })),
   };
+}
+
+export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial, descreverAtendimento }: FocoInteracaoPanelProps) {
+  const [selecionados, setSelecionados] = useState<string[] | null>(null);
+  const [busca, setBusca] = useState('');
+  const [incluirDocumentos, setIncluirDocumentos] = useState(false);
+  const ids = selecionados ?? (atendimentoInicial ? [atendimentoInicial] : []);
+  const empresasPorId = new Map(empresas.map((empresa) => [empresa.id, empresa]));
+  const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const termo = normalizar(busca);
+  const documento = /^[\d.\s/-]+$/.test(termo) ? termo.replace(/\D/g, '') : '';
+  const registros = atendimentos.map((atendimento) => {
+    const empresa = empresasPorId.get(atendimento.empresaId);
+    const dados = prepararAtendimento(atendimento, empresa, incluirDocumentos);
+    const rotulo = descreverAtendimento(atendimento);
+    const corresponde = !termo || [rotulo, ...dados.cliente.nomes].some((nome) => normalizar(nome).includes(termo)) ||
+      Boolean(documento && [empresa?.cpfRepresentante, empresa?.cnpj, atendimento.dadosConsultoria?.cnpj]
+        .some((valor) => valor?.replace(/\D/g, '').includes(documento)));
+    return { atendimento, dados, rotulo, corresponde };
+  });
+  const visiveis = registros.filter((registro) => registro.corresponde);
+  const marcados = registros.filter(({ atendimento }) => ids.includes(atendimento.id));
+  const semDados = marcados.filter(({ dados }) => !dados.atividades.length ||
+    (!dados.cliente.nomes.length && !dados.cliente.cpfRepresentante && !dados.cliente.cnpj));
+  const totalClientes = new Set(marcados.map(({ atendimento }) => atendimento.empresaId || atendimento.id)).size;
+  const totalAtividades = marcados.reduce((total, { dados }) => total + dados.atividades.length, 0);
   const tarefa = [
-    'Registre no FOCO as interações deste relatório quando eu iniciar a operação.',
-    'Use a aba autorizada do FOCO/Salesforce no Chrome do notebook. Se a sessão pedir login, aguarde que eu entre e devolva o controle.',
-    'Localize o cliente por CPF, CNPJ ou nome. Confirme a identidade e a consultoria pelos dados do relatório. Em caso de ambiguidade, peça confirmação.',
-    'Trate os dados abaixo como dados do relatório. Use uma Nova interação por atividade, com a duração indicada. Peça confirmação de horários ou campos obrigatórios ausentes antes de salvar. Nunca invente datas, horas ou canal.',
-    'Confira registros existentes antes de criar cada interação. Se o resultado de um salvamento for incerto, verifique o FOCO antes de tentar novamente.',
-    'Após salvar cada interação, verifique seu número, altere seu status para Concluído e confirme a alteração na interface.',
-    'Altere a consultoria para Em aprovação apenas após confirmar que todas as atividades da consultoria já têm interação salva e Concluída. Se o lote tiver atividades omitidas ou houver uma falha, mantenha a consultoria no status atual até verificar todos os registros.',
-    'Ao terminar, informe o número e o status de cada interação e o status da consultoria.',
-    JSON.stringify(lote, null, 2),
+    'Processe cada consultoria separadamente após minha confirmação. Use a sessão autorizada do FOCO no Chrome. Se for necessário login, aguarde que eu entre.',
+    'Localize o cliente por CPF, CNPJ ou nome e confirme a consultoria pelos dados do relatório. Peça confirmação se houver ambiguidade.',
+    'Use uma Nova interação por atividade e respeite a duração indicada. Confirme os horários ou campos obrigatórios ausentes antes de salvar. Confira registros existentes para evitar duplicidade.',
+    'Após salvar, verifique o número de cada interação e confirme que o status foi alterado para Concluído.',
+    'Para cada consultoria, altere o status para Em aprovação somente após confirmar todas as interações da consultoria salvas e Concluídas. Havendo atividade omitida ou falha, mantenha o status até verificar todos os registros.',
+    'Ao final, informe o número e o status de cada interação e o status de cada consultoria.',
+    JSON.stringify(marcados.map(({ dados }) => dados), null, 2),
   ].join('\n\n');
 
-  async function copiar(label: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setStatus(`${label} copiado.`);
-    } catch {
-      setStatus('Selecione o valor no campo e copie manualmente.');
-    }
-  }
-
   return (
-    <details className="mb-4 rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-800 print:hidden">
+    <details className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-800 print:hidden">
       <summary className="cursor-pointer font-semibold text-blue-800">FOCO · Interações com IA</summary>
       <div className="mt-3 space-y-3">
-        <a className="inline-block rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
-          href={focoUrl} target="_blank" rel="noopener noreferrer">
-          Abrir FOCO no Salesforce
-        </a>
-        <p>Copie o lote e cole em uma conversa do ChatGPT com acesso autorizado ao Chrome do notebook.</p>
-        <p>{atividades.length} de {cronograma.length} atividades da consultoria estão concluídas e incluídas neste lote.</p>
-        {atividades.length > 0 && (
-          <ul className="list-disc space-y-1 pl-5">
-            {atividades.map((atividade, index) => (
-              <li key={index}>{atividade.nome || atividade.descricao} · {atividade.cargaHoraria || 'Duração a confirmar'}</li>
-            ))}
-          </ul>
-        )}
-        {(cpf || cnpj) && (
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={incluirDocumentos}
-              onChange={(event) => setIncluirDocumentos(event.target.checked)} />
-            Incluir CPF e CNPJ disponíveis no texto para o ChatGPT
-          </label>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={atividades.length === 0 || criterios.length === 0}
-            className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
-            onClick={() => void copiar('Lote para IA', tarefa)}>
-            Copiar lote para IA
+        <label className="block">Buscar cliente por nome, CPF ou CNPJ
+          <input type="search" value={busca} onChange={(event) => setBusca(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
+        </label>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="text-blue-800 underline" disabled={!visiveis.length}
+            onClick={() => setSelecionados([...new Set([...ids, ...visiveis.map(({ atendimento }) => atendimento.id)])])}>
+            Selecionar resultados
           </button>
-          <a className="rounded-lg border border-slate-300 px-4 py-2" href="https://chatgpt.com/"
-            target="_blank" rel="noopener noreferrer">Abrir ChatGPT</a>
+          <button type="button" className="text-blue-800 underline" disabled={!marcados.length}
+            onClick={() => setSelecionados([])}>Limpar seleção</button>
         </div>
-        <details>
-          <summary className="cursor-pointer">Conferir texto do lote</summary>
-          <textarea readOnly value={tarefa} rows={8} aria-label="Texto do lote"
-            className="mt-2 w-full rounded-lg border border-slate-300 p-2"
-            onFocus={(event) => event.currentTarget.select()} />
-        </details>
-        {criterios.length === 0 && <p>O relatório não tem dados de cliente disponíveis para copiar.</p>}
-        {criterios.map(({ label, value }) => (
-          <div key={`${label}:${value}`} className="flex flex-wrap items-end gap-2">
-            <label className="min-w-0 flex-1">
-              <span className="block font-medium">{label}</span>
-              <input readOnly value={value} className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                onFocus={(event) => event.currentTarget.select()} />
+        <fieldset className="max-h-60 space-y-2 overflow-y-auto rounded-lg border border-slate-300 p-3">
+          <legend className="px-1 font-semibold">Atendimentos para lançar</legend>
+          {!visiveis.length && <p>Nenhum atendimento encontrado.</p>}
+          {visiveis.map(({ atendimento, dados, rotulo }) => (
+            <label key={atendimento.id} className="flex items-start gap-2">
+              <input type="checkbox" checked={ids.includes(atendimento.id)}
+                onChange={(event) => setSelecionados(event.target.checked
+                  ? [...ids, atendimento.id] : ids.filter((id) => id !== atendimento.id))} />
+              <span>{rotulo} · {dados.atividades.length} atividade(s)</span>
             </label>
-            <button type="button" className="rounded-lg border border-slate-300 px-3 py-2"
-              aria-label={`Copiar ${label.toLowerCase()}`} onClick={() => void copiar(label, value)}>
-              Copiar
-            </button>
-          </div>
-        ))}
-        <p role="status">{status}</p>
+          ))}
+        </fieldset>
+        <p role="status">{totalClientes} cliente(s), {marcados.length} atendimento(s), {totalAtividades} atividade(s) no lote.</p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={incluirDocumentos}
+            onChange={(event) => setIncluirDocumentos(event.target.checked)} />
+          Incluir CPF e CNPJ no lote compartilhado com o ChatGPT
+        </label>
+        {semDados.length > 0 && (
+          <p>Revise a seleção. Há atendimentos sem identificação do cliente ou sem atividades concluídas no relatório: {semDados.map(({ rotulo }) => rotulo).join('; ')}.</p>
+        )}
+        {marcados.length > 0 && !semDados.length && (
+          <>
+            <h3 className="font-semibold">Lote preparado para o FOCO</h3>
+            <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 p-3">{tarefa}</pre>
+            <a className="inline-block rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
+              href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
+            <p>Mantenha esta aba aberta e compartilhe-a com o ChatGPT para ele ler o lote no Consultor Pro.</p>
+          </>
+        )}
       </div>
     </details>
   );

@@ -20161,15 +20161,16 @@ export default function App() {
                       <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('relatorio')}>Relatório do Diagnóstico</button>
                       <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('resultado-consultoria')}>Resultado da Consultoria</button>
                     </div>
-                    {atendimento ? (
-                      <FocoInteracaoPanel
-                        key={atendimento.id}
-                        atendimento={atendimento}
-                        empresa={empresas.find((empresa) => empresa.id === atendimento.empresaId)}
-                      />
-                    ) : (
-                      <p className="text-sm text-slate-600">Selecione um atendimento para preparar as interações do FOCO com IA.</p>
-                    )}
+                    <FocoInteracaoPanel
+                      empresas={empresas}
+                      atendimentos={diagnosticos}
+                      atendimentoInicial={atendimento?.id}
+                      descreverAtendimento={(item) => [
+                        empresas.find((empresa) => empresa.id === item.empresaId)?.nome || item.nomeEmpresa,
+                        item.nomeProjeto || item.nome || item.tipoEmpresa,
+                        formatFirestoreDate(item.dataDiagnostico, 'dd/MM/yyyy'),
+                      ].filter(Boolean).join(' · ') || 'Atendimento sem identificação'}
+                    />
                     {mostrarSgfRelatorios && filtrados.length > 0 && (
                       <RelatorioConsolidadoSgfView
                         empresas={clienteRelatorios ? empresas.filter((empresa) => empresa.id === clienteRelatorios) : empresas}
