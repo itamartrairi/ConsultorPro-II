@@ -12,19 +12,30 @@ interface FocoInteracaoPanelProps {
 const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, na aba FOCO do menu lateral. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
 const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoLeitura)}`;
 
-const camposFoco = [
-  ['sebrae', 'Sebrae'],
-  ['unidadeOrganizacional', 'Unidade Organizacional'],
-  ['canalAtendimento', 'Canal de Atendimento'],
-  ['projeto', 'Projeto'],
-  ['acao', 'Ação'],
-  ['sebraeProtocolo', 'Sebrae (Protocolo)'],
-  ['microtema', 'Microtema'],
-  ['instrumento', 'Instrumento'],
-  ['tema', 'Tema'],
-  ['subtema', 'Subtema'],
+const formulariosFoco = [
+  {
+    titulo: 'Interação (Padrão)',
+    campos: [
+      ['sebrae', 'Sebrae'],
+      ['unidadeOrganizacional', 'Unidade Organizacional'],
+      ['canalAtendimento', 'Canal de Atendimento'],
+      ['projeto', 'Projeto'],
+      ['acao', 'Ação'],
+    ],
+  },
+  {
+    titulo: 'Protocolo e classificação',
+    campos: [
+      ['sebraeProtocolo', 'Sebrae (Protocolo)'],
+      ['microtema', 'Microtema'],
+      ['instrumento', 'Instrumento'],
+      ['tema', 'Tema'],
+      ['subtema', 'Subtema'],
+    ],
+  },
 ] as const;
 
+const camposFoco = [...formulariosFoco[0].campos, ...formulariosFoco[1].campos];
 type CampoFoco = typeof camposFoco[number][0];
 
 const opcoesFoco: Partial<Record<CampoFoco, readonly string[]>> = {
@@ -81,6 +92,9 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
   const [camposInteracao, setCamposInteracao] = useState<Partial<Record<CampoFoco, string>>>({
     sebrae: 'SEBRAE - CEARÁ',
     sebraeProtocolo: 'SEBRAE - CEARÁ',
+    canalAtendimento: 'Ponto de Parceiro',
+    projeto: 'A.N - Qualificação e Renda',
+    acao: 'Consultorias Gerenciais',
   });
   const [statusCopia, setStatusCopia] = useState('');
 
@@ -160,33 +174,42 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
             </label>
           ))}
         </fieldset>
-        <fieldset className="rounded-lg border border-slate-300 p-3">
-          <legend className="px-1 font-semibold">Dados da interação no FOCO</legend>
-          <p className="mb-3 text-slate-600">Os valores preenchidos serão incluídos em todos os atendimentos selecionados.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {camposFoco.map(([chave, rotulo]) => (
-              <label key={chave} className="block">
-                {rotulo}
-                <input
-                  type="text"
-                  list={opcoesFoco[chave] ? `${idOpcoes}-${chave}` : undefined}
-                  value={camposInteracao[chave] ?? ''}
-                  onChange={(event) => {
-                    const valor = event.target.value;
-                    setCamposInteracao((atual) => ({ ...atual, [chave]: valor }));
-                    setStatusCopia('');
-                  }}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 p-2"
-                />
-                {opcoesFoco[chave] && (
-                  <datalist id={`${idOpcoes}-${chave}`}>
-                    {opcoesFoco[chave].map((opcao) => <option key={opcao} value={opcao} />)}
-                  </datalist>
-                )}
-              </label>
+        <section aria-label="Dados da interação no FOCO" className="space-y-2">
+          <h3 className="font-semibold">Dados da interação no FOCO</h3>
+          <p className="text-slate-600">Os valores preenchidos serão incluídos em todos os atendimentos selecionados.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {formulariosFoco.map(({ titulo, campos }) => (
+              <fieldset key={titulo} className="min-w-0 space-y-3 rounded-lg border border-slate-300 p-4">
+                <legend className="px-1 font-semibold">{titulo}</legend>
+                {campos.map(([chave, rotulo]) => (
+                  <label key={chave} className="block">
+                    {rotulo}
+                    <input
+                      type="text"
+                      list={opcoesFoco[chave] ? `${idOpcoes}-${chave}` : undefined}
+                      value={camposInteracao[chave] ?? ''}
+                      placeholder={chave === 'unidadeOrganizacional' ? 'Unidade de Articulação Institucional e de Polít…' : undefined}
+                      onChange={(event) => {
+                        const valor = event.target.value;
+                        setCamposInteracao((atual) => ({ ...atual, [chave]: valor }));
+                        setStatusCopia('');
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 p-2"
+                    />
+                    {chave === 'unidadeOrganizacional' && (
+                      <span className="mt-1 block text-xs text-slate-600">Informe o nome completo conforme aparece no FOCO.</span>
+                    )}
+                    {opcoesFoco[chave] && (
+                      <datalist id={`${idOpcoes}-${chave}`}>
+                        {opcoesFoco[chave].map((opcao) => <option key={opcao} value={opcao} />)}
+                      </datalist>
+                    )}
+                  </label>
+                ))}
+              </fieldset>
             ))}
           </div>
-        </fieldset>
+        </section>
         <p role="status">{totalClientes} cliente(s), {marcados.length} atendimento(s), {totalAtividades} atividade(s) no lote.</p>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={incluirDocumentos}
