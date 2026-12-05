@@ -134,21 +134,9 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
   const totalClientes = new Set(marcados.map(({ atendimento }) => atendimento.empresaId || atendimento.id)).size;
   const totalAtividades = marcados.reduce((total, { dados }) => total + dados.atividades.length, 0);
   const foco = Object.fromEntries(
-    camposFoco.flatMap(([chave]) => {
-      const valor = camposInteracao[chave]?.trim();
-      return valor ? [[chave, valor]] : [];
-    }),
+    camposFoco.map(([chave]) => [chave, camposInteracao[chave]?.trim() ?? '']),
   );
   const jsonLote = JSON.stringify(marcados.map(({ dados }) => ({ ...dados, foco })), null, 2);
-
-  async function copiarParaExtensao() {
-    try {
-      await navigator.clipboard.writeText(jsonLote);
-      setStatusCopia('Lote copiado. Cole na extensão.');
-    } catch {
-      setStatusCopia('Abra o JSON para a extensão e copie o texto manualmente.');
-    }
-  }
 
   const tarefa = [
     'Processe cada consultoria separadamente após minha confirmação. Use a sessão autorizada do FOCO no Chrome. Se for necessário login, aguarde que eu entre.',
@@ -160,6 +148,18 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
     'Use os campos do objeto foco nas telas de interação e protocolo. Mantenha Projeto da interação e consultoria do relatório como campos distintos. Confirme qualquer valor obrigatório que estiver em branco.',
     jsonLote,
   ].join('\n\n');
+
+  async function copiarLote(formato: 'completo' | 'json') {
+    const completo = formato === 'completo';
+    try {
+      await navigator.clipboard.writeText(completo ? tarefa : jsonLote);
+      setStatusCopia(completo ? 'Lote completo copiado.' : 'JSON do lote copiado.');
+    } catch {
+      setStatusCopia(completo
+        ? 'Selecione o texto em Lote preparado para o FOCO e copie manualmente.'
+        : 'Abra o JSON para a extensão e copie o texto manualmente.');
+    }
+  }
 
   return (
     <details open className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-800 print:hidden">
@@ -250,7 +250,7 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
             <h3 className="font-semibold">Lote preparado para o FOCO</h3>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 p-3">{tarefa}</pre>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => void copiarParaExtensao()}
+              <button type="button" onClick={() => void copiarLote('completo')}
                 className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800">
                 Copiar lote para a extensão
               </button>
@@ -264,6 +264,10 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
             {statusCopia && <p role="status">{statusCopia}</p>}
             <details>
               <summary className="cursor-pointer font-medium">JSON para a extensão</summary>
+              <button type="button" onClick={() => void copiarLote('json')}
+                className="mt-2 rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-800">
+                Copiar somente JSON
+              </button>
               <textarea readOnly value={jsonLote} rows={8} aria-label="Lote JSON para a extensão"
                 onFocus={(event) => event.currentTarget.select()}
                 className="mt-2 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs" />
