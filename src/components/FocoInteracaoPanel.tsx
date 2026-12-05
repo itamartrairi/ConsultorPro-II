@@ -12,6 +12,21 @@ interface FocoInteracaoPanelProps {
 const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, em Relatórios → FOCO · Interações com IA. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
 const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoLeitura)}`;
 
+const camposFoco = [
+  ['sebrae', 'Sebrae'],
+  ['unidadeOrganizacional', 'Unidade Organizacional'],
+  ['canalAtendimento', 'Canal de Atendimento'],
+  ['projeto', 'Projeto'],
+  ['acao', 'Ação'],
+  ['sebraeProtocolo', 'Sebrae (Protocolo)'],
+  ['microtema', 'Microtema'],
+  ['instrumento', 'Instrumento'],
+  ['tema', 'Tema'],
+  ['subtema', 'Subtema'],
+] as const;
+
+type CampoFoco = typeof camposFoco[number][0];
+
 function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefined, incluirDocumentos: boolean) {
   const dados = atendimento.dadosConsultoria;
   const nomes = [...new Set(
@@ -48,6 +63,12 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
   const [selecionados, setSelecionados] = useState<string[] | null>(null);
   const [busca, setBusca] = useState('');
   const [incluirDocumentos, setIncluirDocumentos] = useState(false);
+  const [camposInteracao, setCamposInteracao] = useState<Partial<Record<CampoFoco, string>>>({
+    sebrae: 'SEBRAE - CEARÁ',
+    sebraeProtocolo: 'SEBRAE - CEARÁ',
+  });
+  const [statusCopia, setStatusCopia] = useState('');
+
   const ids = selecionados ?? (atendimentoInicial ? [atendimentoInicial] : []);
   const empresasPorId = new Map(empresas.map((empresa) => [empresa.id, empresa]));
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -68,6 +89,23 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
     (!dados.cliente.nomes.length && !dados.cliente.cpfRepresentante && !dados.cliente.cnpj));
   const totalClientes = new Set(marcados.map(({ atendimento }) => atendimento.empresaId || atendimento.id)).size;
   const totalAtividades = marcados.reduce((total, { dados }) => total + dados.atividades.length, 0);
+  const foco = Object.fromEntries(
+    camposFoco.flatMap(([chave]) => {
+      const valor = camposInteracao[chave]?.trim();
+      return valor ? [[chave, valor]] : [];
+    }),
+  );
+  const jsonLote = JSON.stringify(marcados.map(({ dados }) => ({ ...dados, foco })), null, 2);
+
+  async function copiarParaExtensao() {
+    try {
+      await navigator.clipboard.writeText(jsonLote);
+      setStatusCopia('Lote copiado. Cole na extensão.');
+    } catch {
+      setStatusCopia('Abra o JSON para a extensão e copie o texto manualmente.');
+    }
+  }
+
   const tarefa = [
     'Processe cada consultoria separadamente após minha confirmação. Use a sessão autorizada do FOCO no Chrome. Se for necessário login, aguarde que eu entre.',
     'Localize o cliente por CPF, CNPJ ou nome e confirme a consultoria pelos dados do relatório. Peça confirmação se houver ambiguidade.',
@@ -75,7 +113,8 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
     'Após salvar, verifique o número de cada interação e confirme que o status foi alterado para Concluído.',
     'Para cada consultoria, altere o status para Em aprovação somente após confirmar todas as interações da consultoria salvas e Concluídas. Havendo atividade omitida ou falha, mantenha o status até verificar todos os registros.',
     'Ao final, informe o número e o status de cada interação e o status de cada consultoria.',
-    JSON.stringify(marcados.map(({ dados }) => dados), null, 2),
+    'Use os campos do objeto foco nas telas de interação e protocolo. Mantenha Projeto da interação e consultoria do relatório como campos distintos. Confirme qualquer valor obrigatório que estiver em branco.',
+    jsonLote,
   ].join('\n\n');
 
   return (
@@ -106,6 +145,27 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
             </label>
           ))}
         </fieldset>
+        <fieldset className="rounded-lg border border-slate-300 p-3">
+          <legend className="px-1 font-semibold">Dados da interação no FOCO</legend>
+          <p className="mb-3 text-slate-600">Os valores preenchidos serão incluídos em todos os atendimentos selecionados.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {camposFoco.map(([chave, rotulo]) => (
+              <label key={chave} className="block">
+                {rotulo}
+                <input
+                  type="text"
+                  value={camposInteracao[chave] ?? ''}
+                  onChange={(event) => {
+                    const valor = event.target.value;
+                    setCamposInteracao((atual) => ({ ...atual, [chave]: valor }));
+                    setStatusCopia('');
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 p-2"
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <p role="status">{totalClientes} cliente(s), {marcados.length} atendimento(s), {totalAtividades} atividade(s) no lote.</p>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={incluirDocumentos}
@@ -120,6 +180,10 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
             <h3 className="font-semibold">Lote preparado para o FOCO</h3>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-300 p-3">{tarefa}</pre>
             <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void copiarParaExtensao()}
+                className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800">
+                Copiar lote para a extensão
+              </button>
               <a className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
                 href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
               <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
@@ -127,6 +191,13 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
               <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
                 href="https://sebraecrm.my.salesforce.com/" target="_blank" rel="noopener noreferrer">Abrir FOCO</a>
             </div>
+            {statusCopia && <p role="status">{statusCopia}</p>}
+            <details>
+              <summary className="cursor-pointer font-medium">JSON para a extensão</summary>
+              <textarea readOnly value={jsonLote} rows={8} aria-label="Lote JSON para a extensão"
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-2 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs" />
+            </details>
             <p>Mantenha esta aba aberta. Na IA escolhida, autorize o acesso à aba do Consultor Pro para ler o lote.</p>
             <details>
               <summary className="cursor-pointer font-medium">Pedido de leitura para o Claude</summary>
