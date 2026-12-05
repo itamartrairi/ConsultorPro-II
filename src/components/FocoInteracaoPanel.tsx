@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { isAtividadeNoRelatorio } from '../lib/domain/planoAcao';
 import type { Diagnostico, Empresa } from '../types/domain';
 
@@ -27,6 +27,22 @@ const camposFoco = [
 
 type CampoFoco = typeof camposFoco[number][0];
 
+const opcoesFoco: Partial<Record<CampoFoco, readonly string[]>> = {
+  sebrae: ['SEBRAE - CEARÁ'],
+  unidadeOrganizacional: ['Atendimento Itapipoca (Regional Oeste)'],
+  canalAtendimento: [
+    'Agência Fixa', 'Agência itinerante/temporária', 'Aplicativos', 'Chat', 'Email',
+    'Espaço Sebrae', 'Mensagem Instantânea', 'Ponto de Parceiro', 'Porta a Porta',
+    'Portal', 'Redes sociais', 'Sala do Empreendedor', 'Telefone', 'Totens', 'Vídeochamada',
+  ],
+  projeto: ['A.N - Qualificação e Renda', 'R.A - Regional Oeste'],
+  acao: ['Consultorias Gerenciais', 'Intervenção'],
+  sebraeProtocolo: ['SEBRAE - CEARÁ'],
+  instrumento: ['Consultoria Presencial'],
+  tema: ['Finanças'],
+  subtema: ['Gestão Financeira'],
+};
+
 function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefined, incluirDocumentos: boolean) {
   const dados = atendimento.dadosConsultoria;
   const nomes = [...new Set(
@@ -41,8 +57,6 @@ function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefi
   return {
     cliente: { nomes, ...(incluirDocumentos ? { cpfRepresentante: cpf, cnpj } : {}) },
     consultoria: {
-      projeto: atendimento.nomeProjeto || atendimento.nome,
-      codigoSgf: dados?.codigoSgf,
       periodo: dados?.periodoConsultoria,
       area: dados?.areaConsultoria,
     },
@@ -60,6 +74,7 @@ function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefi
 }
 
 export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial, descreverAtendimento }: FocoInteracaoPanelProps) {
+  const idOpcoes = useId();
   const [selecionados, setSelecionados] = useState<string[] | null>(null);
   const [busca, setBusca] = useState('');
   const [incluirDocumentos, setIncluirDocumentos] = useState(false);
@@ -154,6 +169,7 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
                 {rotulo}
                 <input
                   type="text"
+                  list={opcoesFoco[chave] ? `${idOpcoes}-${chave}` : undefined}
                   value={camposInteracao[chave] ?? ''}
                   onChange={(event) => {
                     const valor = event.target.value;
@@ -162,6 +178,11 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
                   }}
                   className="mt-1 block w-full rounded-lg border border-slate-300 p-2"
                 />
+                {opcoesFoco[chave] && (
+                  <datalist id={`${idOpcoes}-${chave}`}>
+                    {opcoesFoco[chave].map((opcao) => <option key={opcao} value={opcao} />)}
+                  </datalist>
+                )}
               </label>
             ))}
           </div>
