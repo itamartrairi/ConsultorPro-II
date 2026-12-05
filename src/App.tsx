@@ -13789,20 +13789,6 @@ export default function App() {
             active={isNavSectionActive('gestao')}
             onClick={() => openNavSection('gestao')}
           />
-          <NavItem
-            icon={TrendingUp}
-            label="Avaliação"
-            active={isNavSectionActive('diagnosticos')}
-            onClick={() => openNavSection('diagnosticos')}
-          />
-
-          <NavItem
-            icon={Gauge}
-            label="Maturidade Empresarial"
-            active={view === 'maturity-assessment'}
-            onClick={() => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
-          />
-
           {!!selectedDiagnostico && (
             <NavItem
               icon={FileSpreadsheet}
@@ -13817,6 +13803,20 @@ export default function App() {
             active={view === 'central-relatorios'}
             onClick={() => setView('central-relatorios')}
           />
+          <NavItem
+            icon={TrendingUp}
+            label="Avaliação"
+            active={isNavSectionActive('diagnosticos')}
+            onClick={() => openNavSection('diagnosticos')}
+          />
+
+          <NavItem
+            icon={Gauge}
+            label="Maturidade Empresarial"
+            active={view === 'maturity-assessment'}
+            onClick={() => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
+          />
+
           <NavItem
             icon={BarChart3}
             label="Dashboard Macro"
@@ -19231,8 +19231,59 @@ export default function App() {
 
   const empresaFields = (isModalOpen || isMobileEmpresaForm) ? (
           <div className={isMobileEmpresaForm ? "grid gap-4 text-slate-700 [&_input:not([type=file])]:text-base" : "grid grid-cols-1 lg:grid-cols-12 gap-6 text-slate-700"}>
-            {/* LADO ESQUERDO: Identificação do Cliente */}
-            <div className={isMobileEmpresaForm ? "space-y-4" : "lg:col-span-7 space-y-4"}>
+            {/* LADO ESQUERDO: Foto e identificação da empresa */}
+            <div className={isMobileEmpresaForm ? "contents" : "contents lg:block lg:col-span-7 lg:space-y-4"}>
+              <div className="space-y-3 rounded-2xl border border-slate-100/80 bg-slate-50/50 p-5">
+                <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider">Foto do cliente ou da empresa</h4>
+                {empresaForm.fotoDataUrl && (
+                  <img src={empresaForm.fotoDataUrl} alt="Prévia da foto do cadastro" className="max-h-40 max-w-full rounded-xl object-contain" />
+                )}
+                <div className="flex items-center gap-3 flex-wrap">
+                  <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-sky-500">
+                    <Paperclip size={16} />
+                    {empresaForm.fotoDataUrl ? 'Trocar foto' : 'Anexar foto'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      onChange={prepareEmpresaPhoto}
+                      disabled={isPreparingEmpresaPhoto}
+                    />
+                  </label>
+                  <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-sky-500">
+                    <Camera size={16} />
+                    Tirar foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={prepareEmpresaPhoto}
+                      disabled={isPreparingEmpresaPhoto}
+                    />
+                  </label>
+                  {!isMobileEmpresaForm && modalType === 'edit' && empresaForm.id && (
+                    <button
+                      type="button"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50"
+                      onClick={() => void copyEmpresaLink()}
+                    >
+                      Copiar link para celular
+                    </button>
+                  )}
+                  {empresaForm.fotoDataUrl && (
+                    <button
+                      type="button"
+                      className="text-sm font-semibold text-rose-600 hover:underline disabled:opacity-50"
+                      disabled={isPreparingEmpresaPhoto}
+                      onClick={() => setEmpresaForm(prev => ({ ...prev, fotoDataUrl: null }))}
+                    >
+                      Remover foto
+                    </button>
+                  )}
+                </div>
+                {isPreparingEmpresaPhoto && <p role="status" className="text-sm text-slate-500">Preparando foto…</p>}
+              </div>
               <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-4">
                 <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
                   <span className="flex items-center justify-center w-5 h-5 bg-sky-50 rounded-full text-sky-600 text-[10px]">1</span>
@@ -19511,59 +19562,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* LADO DIREITO: Contato, Endereço e Representação */}
-            <div className={isMobileEmpresaForm ? "contents" : "lg:col-span-5 space-y-4"}>
-              <div className={`bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-3 ${isMobileEmpresaForm ? "order-first" : ""}`}>
-                <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider">Foto do cliente ou da empresa</h4>
-                {empresaForm.fotoDataUrl && (
-                  <img src={empresaForm.fotoDataUrl} alt="Prévia da foto do cadastro" className="max-h-40 w-full rounded-xl object-contain bg-white" />
-                )}
-                <div className="flex items-center gap-3 flex-wrap">
-                  <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-sky-500">
-                    <Paperclip size={16} />
-                    {empresaForm.fotoDataUrl ? 'Trocar foto' : 'Anexar foto'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      onChange={prepareEmpresaPhoto}
-                      disabled={isPreparingEmpresaPhoto}
-                    />
-                  </label>
-                  <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-sky-500">
-                    <Camera size={16} />
-                    Tirar foto
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={prepareEmpresaPhoto}
-                      disabled={isPreparingEmpresaPhoto}
-                    />
-                  </label>
-                  {!isMobileEmpresaForm && modalType === 'edit' && empresaForm.id && (
-                    <button
-                      type="button"
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50"
-                      onClick={() => void copyEmpresaLink()}
-                    >
-                      Copiar link para celular
-                    </button>
-                  )}
-                  {empresaForm.fotoDataUrl && (
-                    <button
-                      type="button"
-                      className="text-sm font-semibold text-rose-600 hover:underline disabled:opacity-50"
-                      disabled={isPreparingEmpresaPhoto}
-                      onClick={() => setEmpresaForm(prev => ({ ...prev, fotoDataUrl: null }))}
-                    >
-                      Remover foto
-                    </button>
-                  )}
-                </div>
-                {isPreparingEmpresaPhoto && <p role="status" className="text-sm text-slate-500">Preparando foto…</p>}
-              </div>
+            {/* LADO DIREITO: Contato e representante legal */}
+            <div className={isMobileEmpresaForm ? "contents" : "contents lg:block lg:col-span-5 lg:space-y-4"}>
               <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-4">
                 <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
                   <span className="flex items-center justify-center w-5 h-5 bg-sky-50 rounded-full text-sky-600 text-[10px]">2</span>
@@ -19613,18 +19613,17 @@ export default function App() {
                   </div>
                 </div>
               </div>
-
               <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100/80 space-y-4">
                 <h4 className="text-xs font-black text-sky-600 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
                   <span className="flex items-center justify-center w-5 h-5 bg-sky-50 rounded-full text-sky-600 text-[10px]">3</span>
                   Representante Legal
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Nome do Representante</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
                       value={empresaForm.representante || ''}
                       onChange={(e) => setEmpresaForm({...empresaForm, representante: e.target.value})}
@@ -19645,15 +19644,15 @@ export default function App() {
                         )
                       )}
                     </div>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       placeholder="000.000.000-00"
                       maxLength={14}
                       className={cn(
                         "w-full px-4 py-2 rounded-xl border focus:outline-none focus:ring-2 bg-white text-sm transition-all font-mono",
                         empresaForm.cpfRepresentante && cleanDigits(empresaForm.cpfRepresentante).length === 11
-                          ? (isValidCPF(empresaForm.cpfRepresentante) 
-                              ? "border-emerald-300 focus:ring-emerald-500/20 focus:border-emerald-500 text-emerald-900" 
+                          ? (isValidCPF(empresaForm.cpfRepresentante)
+                              ? "border-emerald-300 focus:ring-emerald-500/20 focus:border-emerald-500 text-emerald-900"
                               : "border-rose-300 focus:ring-rose-500/20 focus:border-rose-500 text-rose-900 bg-rose-50/20")
                           : "border-slate-200 focus:ring-sky-500/20 focus:border-sky-500"
                       )}
@@ -22526,7 +22525,7 @@ export default function App() {
           onConfirm={modalType === 'create' ? createEmpresa : editEmpresa}
           confirmText={modalType === 'create' ? "Criar Empresa" : "Salvar Alterações"}
           disabled={!empresaForm.razaoSocial?.trim() || isPreparingEmpresaPhoto}
-          size="4xl"
+          customWidth="76.8rem"
         >
           {empresaFields}
         </Modal>
