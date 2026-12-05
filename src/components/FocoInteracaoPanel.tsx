@@ -58,15 +58,24 @@ const opcoesFoco: Partial<Record<CampoFoco, readonly string[]>> = {
   subtema: ['Gestão Financeira'],
 };
 
+const cnpjCredenciadaIg = '17586301000141';
+const nomeCredenciadaIg = /IG\s+Consultoria\s+Empresarial\s+e\s+Associados\s+Ltda\.?/gi;
+
+function removerDadosCredenciada(valor: string) {
+  return valor.replace(nomeCredenciadaIg, '').replace(/17[.\s]*586[.\s]*301[/\s]*0001[-\s]*41/g, '').trim();
+}
+
 function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefined, incluirDocumentos: boolean) {
   const dados = atendimento.dadosConsultoria;
   const nomes = [...new Set(
     [empresa?.razaoSocial, empresa?.nomeFantasia, empresa?.nome, dados?.razaoSocial, atendimento.nomeEmpresa]
-      .map((nome) => nome?.trim())
+      .map((nome) => nome && removerDadosCredenciada(nome))
       .filter((nome): nome is string => Boolean(nome)),
   )];
   const cpf = empresa?.cpfRepresentante?.trim();
-  const cnpj = empresa?.cnpj?.trim() || dados?.cnpj?.trim();
+  const cnpj = [empresa?.cnpj, dados?.cnpj]
+    .map((valor) => valor?.trim())
+    .find((valor) => valor && valor.replace(/\D/g, '') !== cnpjCredenciadaIg);
   const cronograma = (atendimento.cronograma ?? []).filter((atividade) => atividade?.nome?.trim() || atividade?.descricao?.trim());
   const atividades = cronograma.filter(isAtividadeNoRelatorio);
   return {
@@ -195,11 +204,16 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
   const foco = Object.fromEntries(
     camposFoco.map(([chave]) => [chave, camposInteracao[chave]?.trim() ?? '']),
   );
-  const jsonLote = JSON.stringify(marcados.map(({ dados }) => ({ ...dados, foco })), null, 2);
+  const jsonLote = JSON.stringify(
+    marcados.map(({ dados }) => ({ ...dados, foco })),
+    (_chave, valor) => typeof valor === 'string' ? removerDadosCredenciada(valor) : valor,
+    2,
+  );
 
   const tarefa = [
-    'Processe cada consultoria separadamente após minha confirmação. Use a sessão autorizada do FOCO no Chrome. Se for necessário login, aguarde que eu entre.',
-    'Localize o cliente por CPF, CNPJ ou nome e confirme a consultoria pelos dados do relatório. Peça confirmação se houver ambiguidade.',
+    'Acesse a página do FOCO (https://sebraecrm.my.salesforce.com/) no Chrome. Use a sessão autorizada. Se o FOCO pedir login, aguarde que eu entre.',
+    'Processe cada consultoria separadamente. Localize o cliente pelo CPF ou CNPJ dele no lote e confirme a consultoria correspondente. Se faltar o documento ou houver ambiguidade, peça confirmação.',
+    'Após minha confirmação, inclua no FOCO as interações relacionadas no texto deste lote para o cliente e a consultoria identificados.',
     'Use uma Nova interação por atividade e respeite a duração indicada. Confirme os horários ou campos obrigatórios ausentes antes de salvar. Confira registros existentes para evitar duplicidade.',
     'Após salvar, verifique o número de cada interação e confirme que o status foi alterado para Concluído.',
     'Para cada consultoria, altere o status para Em aprovação somente após confirmar todas as interações da consultoria salvas e Concluídas. Havendo atividade omitida ou falha, mantenha o status até verificar todos os registros.',
