@@ -10139,22 +10139,6 @@ const HomeView = ({
 
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        <a
-          href="https://sys-certidoes.netlify.app/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group rounded-2xl border border-slate-100 bg-white p-5 transition-shadow hover:shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-sky-50 text-sky-600">
-              <FileText size={20} aria-hidden="true" />
-            </div>
-            <h3 className="text-lg font-black uppercase leading-tight tracking-tight text-slate-800">Sys Certidões</h3>
-            <ExternalLink size={16} className="ml-auto text-slate-400 group-hover:text-sky-600" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-xs font-medium text-slate-500">Acessar o aplicativo de certidões em nova aba.</p>
-        </a>
-
         <Card className="p-5 hover:shadow-2xl transition-all cursor-pointer border-slate-100 group rounded-2xl bg-white relative overflow-hidden" onClick={() => setView('companies')}>
           <div className="flex items-center gap-3 mb-2">
             <div className="w-10 h-10 shrink-0 bg-sky-50 text-sky-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500 shadow-sm border border-sky-100/50">
@@ -10244,6 +10228,22 @@ const HomeView = ({
             <ChevronRight size={16} className="text-slate-300 group-hover:text-blue-600 transform group-hover:translate-x-1 transition-all" />
           </div>
         </Card>
+
+        <a
+          href="https://sys-certidoes.netlify.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group rounded-2xl border border-sky-700 bg-sky-700 p-5 text-white shadow-md transition-colors hover:bg-sky-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/15 text-white">
+              <FileText size={20} aria-hidden="true" />
+            </div>
+            <h3 className="text-lg font-black uppercase leading-tight tracking-tight">Sys Certidões</h3>
+            <ExternalLink size={16} className="ml-auto text-sky-100 group-hover:text-white" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xs font-medium text-sky-100">Acessar o aplicativo de certidões em nova aba.</p>
+        </a>
       </div>
     </div>
   );
