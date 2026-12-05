@@ -49,6 +49,8 @@ export interface Empresa {
   email?: string;
   representante?: string;
   cpfRepresentante?: string;
+  dataNascimentoRepresentante?: string;
+  grauInstrucaoRepresentante?: string;
   dataCadastro: any;
   ownerId: string;
   anexoUrl?: string;

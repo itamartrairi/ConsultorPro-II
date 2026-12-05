@@ -9953,6 +9953,21 @@ const perguntasDoDiagnostico = (diagnostico: Diagnostico, currentDiagRespostas: 
   return deduplicateRespostas(fullQuestionsList);
 };
 
+const GRAUS_INSTRUCAO = [
+  'Sem instrução',
+  'Ensino fundamental incompleto',
+  'Ensino fundamental completo',
+  'Ensino médio incompleto',
+  'Ensino médio completo',
+  'Ensino técnico incompleto',
+  'Ensino técnico completo',
+  'Ensino superior incompleto',
+  'Ensino superior completo',
+  'Pós-graduação',
+  'Mestrado',
+  'Doutorado',
+];
+
 const HomeView = ({ 
   empresas, 
   diagnosticos, 
@@ -19646,6 +19661,27 @@ export default function App() {
                       onChange={(e) => setEmpresaForm({...empresaForm, cpfRepresentante: formatCPF(e.target.value)})}
                     />
                   </div>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Data de nascimento do representante</span>
+                    <input
+                      type="date"
+                      autoComplete="bday"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2"
+                      value={empresaForm.dataNascimentoRepresentante || ''}
+                      onChange={(e) => setEmpresaForm({ ...empresaForm, dataNascimentoRepresentante: e.target.value })}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Grau de instrução do representante</span>
+                    <select
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2"
+                      value={empresaForm.grauInstrucaoRepresentante || ''}
+                      onChange={(e) => setEmpresaForm({ ...empresaForm, grauInstrucaoRepresentante: e.target.value })}
+                    >
+                      <option value="">Selecione o grau de instrução</option>
+                      {GRAUS_INSTRUCAO.map((grau) => <option key={grau} value={grau}>{grau}</option>)}
+                    </select>
+                  </label>
                 </div>
               </div>
             </div>
