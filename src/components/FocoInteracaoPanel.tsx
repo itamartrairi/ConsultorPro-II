@@ -14,7 +14,6 @@ interface FocoInteracaoPanelProps {
 }
 
 const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, na aba FOCO do menu lateral. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
-const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoLeitura)}`;
 
 const formulariosFoco = [
   {
@@ -222,6 +221,15 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
     jsonLote,
   ].join('\n\n');
 
+  async function copiarInstrucao(destino: 'ChatGPT Work' | 'Claude') {
+    try {
+      await navigator.clipboard.writeText(pedidoLeitura);
+      setStatusCopia(`Instrução copiada. Abra o painel do ${destino} pelo ícone da extensão no Chrome e cole a instrução.`);
+    } catch {
+      setStatusCopia('Abra Instrução para copiar manualmente e selecione o texto.');
+    }
+  }
+
   async function copiarLote(formato: 'completo' | 'json') {
     const completo = formato === 'completo';
     try {
@@ -333,10 +341,14 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
                 className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800">
                 Copiar lote para a extensão
               </button>
-              <a className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
-                href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
-              <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
-                href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Abrir Claude para ler o lote</a>
+              <button type="button" onClick={() => void copiarInstrucao('ChatGPT Work')}
+                className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white">
+                Copiar instrução para o ChatGPT Work
+              </button>
+              <button type="button" onClick={() => void copiarInstrucao('Claude')}
+                className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800">
+                Copiar instrução para o Claude
+              </button>
               <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
                 href="https://sebraecrm.my.salesforce.com/" target="_blank" rel="noopener noreferrer">Abrir FOCO</a>
             </div>
@@ -351,9 +363,9 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
                 onFocus={(event) => event.currentTarget.select()}
                 className="mt-2 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs" />
             </details>
-            <p>Mantenha esta aba aberta. Na IA escolhida, autorize o acesso à aba do Consultor Pro para ler o lote.</p>
+            <p>Mantenha esta aba aberta. Abra a extensão pela barra do Chrome, cole a instrução e autorize a leitura desta aba quando solicitado.</p>
             <details>
-              <summary className="cursor-pointer font-medium">Pedido de leitura para o Claude</summary>
+              <summary className="cursor-pointer font-medium">Instrução para copiar manualmente</summary>
               <p className="mt-2 select-all">{pedidoLeitura}</p>
             </details>
           </>
