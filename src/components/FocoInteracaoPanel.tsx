@@ -1,4 +1,6 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { isAtividadeNoRelatorio } from '../lib/domain/planoAcao';
 import type { Diagnostico, Empresa } from '../types/domain';
 
@@ -112,6 +114,63 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
   });
   const [statusFormulario, setStatusFormulario] = useState('');
   const [statusCopia, setStatusCopia] = useState('');
+  const [salvandoFormulario, setSalvandoFormulario] = useState(false);
+  const editado = useRef(false);
+  const uid = auth.currentUser?.uid;
+  const chaveTipo = tipoNegocio.trim().toLocaleLowerCase('pt-BR');
+  const chaveNuvem = chaveTipo ? `tipo:${chaveTipo}` : 'geral';
+
+  useEffect(() => {
+    if (!uid) return;
+    let ativo = true;
+    void getDoc(doc(db, 'users', uid)).then((snapshot) => {
+      const salvo = snapshot.data()?.formulariosFoco?.[chaveNuvem];
+      if (!ativo || editado.current || !salvo) return;
+
+      const campos: Partial<Record<CampoFoco, string>> = {};
+      for (const [chave] of camposFoco) {
+        if (typeof salvo[chave] === 'string') campos[chave] = salvo[chave];
+      }
+      setCamposInteracao(campos);
+      try {
+        localStorage.setItem(chaveFormulario, JSON.stringify(campos));
+      } catch {
+        // A cópia da conta já está disponível no formulário.
+      }
+      setStatusFormulario('Dados carregados da sua conta.');
+    }).catch(() => {
+      if (ativo && !editado.current) setStatusFormulario('Não foi possível carregar da conta. Confira a cópia deste navegador.');
+    });
+    return () => { ativo = false; };
+  }, [uid, chaveNuvem, chaveFormulario]);
+
+  async function salvarFormulario() {
+    editado.current = true;
+    let salvouLocalmente = false;
+    try {
+      localStorage.setItem(chaveFormulario, JSON.stringify(camposInteracao));
+      salvouLocalmente = true;
+    } catch {
+      // O salvamento na conta pode funcionar mesmo sem armazenamento local.
+    }
+    if (!uid) {
+      setStatusFormulario(salvouLocalmente ? 'Dados salvos neste navegador.' : 'Não foi possível salvar os dados.');
+      return;
+    }
+    setSalvandoFormulario(true);
+    setStatusFormulario('Salvando na sua conta…');
+    try {
+      await setDoc(doc(db, 'users', uid), { formulariosFoco: { [chaveNuvem]: camposInteracao } }, { merge: true });
+      setStatusFormulario('Dados salvos na sua conta para este tipo de negócio.');
+    } catch {
+      setStatusFormulario(salvouLocalmente
+        ? 'Dados salvos neste navegador. Não foi possível sincronizar com a sua conta.'
+        : 'Não foi possível salvar os dados.');
+    } finally {
+      setSalvandoFormulario(false);
+    }
+  }
+
 
   const ids = selecionados ?? (atendimentoInicial ? [atendimentoInicial] : []);
   const empresasPorId = new Map(empresas.map((empresa) => [empresa.id, empresa]));
@@ -193,7 +252,7 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
           <h3 className="font-semibold">Dados da interação no FOCO</h3>
           <p className="text-slate-600">Os valores preenchidos serão incluídos em todos os atendimentos selecionados.</p>
           <p className="text-slate-600">
-            {tipoNegocio ? `Dados de ${tipoNegocio}` : 'Dados gerais'} · Salvos automaticamente neste navegador.
+            {tipoNegocio ? `Dados de ${tipoNegocio}` : 'Dados gerais · Selecione um tipo no cabeçalho para salvar separadamente.'}
           </p>
           {statusFormulario && <p role="status">{statusFormulario}</p>}
           <div className="grid gap-4 md:grid-cols-2">
@@ -205,10 +264,12 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
                     {rotulo}
                     <input
                       type="text"
+                      disabled={salvandoFormulario}
                       list={opcoesFoco[chave] ? `${idOpcoes}-${chave}` : undefined}
                       value={camposInteracao[chave] ?? ''}
                       placeholder={chave === 'unidadeOrganizacional' ? 'Unidade de Articulação Institucional e de Polít…' : undefined}
                       onChange={(event) => {
+                        editado.current = true;
                         const valor = event.target.value;
                         const atualizados = { ...camposInteracao, [chave]: valor };
                         setCamposInteracao(atualizados);
@@ -235,6 +296,10 @@ export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimen
               </fieldset>
             ))}
           </div>
+          <button type="button" onClick={() => void salvarFormulario()} disabled={salvandoFormulario}
+            className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+            Salvar por tipo de negócio
+          </button>
         </section>
         <p role="status">{totalClientes} cliente(s), {marcados.length} atendimento(s), {totalAtividades} atividade(s) no lote.</p>
         <label className="flex items-center gap-2">
