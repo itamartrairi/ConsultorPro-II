@@ -9,7 +9,7 @@ interface FocoInteracaoPanelProps {
   descreverAtendimento: (atendimento: Diagnostico) => string;
 }
 
-const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, em Relatórios → FOCO · Interações com IA. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
+const pedidoLeitura = 'Leia o Lote preparado para o FOCO na aba aberta do Consultor Pro, na aba FOCO do menu lateral. Mostre os clientes, as consultorias e as atividades com suas respectivas durações. Aguarde minha confirmação antes de iniciar qualquer lançamento no FOCO.';
 const linkChatGPT = `https://chatgpt.com/?q=${encodeURIComponent(pedidoLeitura)}`;
 
 const camposFoco = [
@@ -118,7 +118,7 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
   ].join('\n\n');
 
   return (
-    <details className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-800 print:hidden">
+    <details open className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-800 print:hidden">
       <summary className="cursor-pointer font-semibold text-blue-800">FOCO · Interações com IA</summary>
       <div className="mt-3 space-y-3">
         <label className="block">Buscar cliente por nome, CPF ou CNPJ

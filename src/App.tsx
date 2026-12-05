@@ -10805,12 +10805,15 @@ export default function App() {
   const isSubmittingCredenciadaRef = useRef(false);
   const [calculatingMaturity, setCalculatingMaturity] = useState(false);
   const [generatingPlan, setGeneratingPlan] = useState(false);
-  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio'>('landing');
+  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'foco' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio'>('landing');
   const [clienteRelatorios, setClienteRelatorios] = useState('');
   const [tipoRelatorios, setTipoRelatorios] = useState('');
   const [diagnosticoRelatorios, setDiagnosticoRelatorios] = useState('');
   const [mostrarSgfRelatorios, setMostrarSgfRelatorios] = useState(false);
 
+  const [tipoFoco, setTipoFoco] = useState('');
+  const [clienteFoco, setClienteFoco] = useState('');
+  const [atendimentoFoco, setAtendimentoFoco] = useState('');
   const setView = (v: any) => {
     if (pendingResponsesBuffer.current.size > 0 && flushPendingResponsesRef.current) {
       try {
@@ -13822,6 +13825,12 @@ export default function App() {
             label="Dashboard Macro"
             active={view === 'macro-dashboard'}
             onClick={() => { setView('macro-dashboard'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
+          />
+          <NavItem
+            icon={FileText}
+            label="FOCO"
+            active={view === 'foco'}
+            onClick={() => setView('foco')}
           />
           {isAdmin && (
             <NavItem
@@ -20195,16 +20204,23 @@ export default function App() {
                   />
                 </motion.div>
               )}
-              {view === 'central-relatorios' && (() => {
+              {(view === 'central-relatorios' || view === 'foco') && (() => {
+                const paginaFoco = view === 'foco';
+                const tipoFiltro = paginaFoco ? tipoFoco : tipoRelatorios;
+                const clienteFiltro = paginaFoco ? clienteFoco : clienteRelatorios;
+                const idAtendimento = paginaFoco ? atendimentoFoco : diagnosticoRelatorios;
+                const setTipoFiltro = paginaFoco ? setTipoFoco : setTipoRelatorios;
+                const setClienteFiltro = paginaFoco ? setClienteFoco : setClienteRelatorios;
+                const setIdAtendimento = paginaFoco ? setAtendimentoFoco : setDiagnosticoRelatorios;
                 const tiposPorEmpresa = new Map(empresas.map((empresa) => [empresa.id, empresa.tipoEmpresa?.trim()]));
                 const tipoDeNegocio = (item: Diagnostico) =>
                   tiposPorEmpresa.get(item.empresaId) || item.tipoEmpresa?.trim() || 'Não informado';
                 const tipos = [...new Set(diagnosticos.map(tipoDeNegocio))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-                const porTipo = diagnosticos.filter((item) => !tipoRelatorios || tipoDeNegocio(item) === tipoRelatorios);
+                const porTipo = diagnosticos.filter((item) => !tipoFiltro || tipoDeNegocio(item) === tipoFiltro);
                 const clientesDoTipo = new Set(porTipo.map((item) => item.empresaId));
-                const filtrados = porTipo.filter((item) => !clienteRelatorios || item.empresaId === clienteRelatorios);
-                const recorte = clienteRelatorios || tipoRelatorios ? filtrados : undefined;
-                const atendimento = filtrados.find((item) => item.id === diagnosticoRelatorios)
+                const filtrados = porTipo.filter((item) => !clienteFiltro || item.empresaId === clienteFiltro);
+                const recorte = clienteFiltro || tipoFiltro ? filtrados : undefined;
+                const atendimento = filtrados.find((item) => item.id === idAtendimento)
                   ?? (filtrados.length === 1 ? filtrados[0] : undefined);
                 const abrirAtendimento = (destino: 'cronograma' | 'relatorio' | 'resultado-consultoria') => {
                   if (!atendimento) return;
@@ -20215,30 +20231,30 @@ export default function App() {
                 const filtroClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
                 const botaoClass = 'rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
                 return (
-                  <section className="space-y-5" key="central-relatorios">
-                    <h1 className="text-2xl font-bold text-slate-900">Relatórios</h1>
+                  <section className="space-y-5" key={view}>
+                    <h1 className="text-2xl font-bold text-slate-900">{paginaFoco ? 'FOCO' : 'Relatórios'}</h1>
                     <div className="grid gap-4 rounded-xl border bg-white p-4 md:grid-cols-3">
                       <label className="space-y-1 text-sm font-semibold">Tipo de negócio
-                        <select className={filtroClass} value={tipoRelatorios} onChange={(e) => {
-                          setTipoRelatorios(e.target.value);
-                          setClienteRelatorios('');
-                          setDiagnosticoRelatorios('');
+                        <select className={filtroClass} value={tipoFiltro} onChange={(e) => {
+                          setTipoFiltro(e.target.value);
+                          setClienteFiltro('');
+                          setIdAtendimento('');
                         }}>
                           <option value="">Todos os tipos de negócio</option>
                           {tipos.map((nome) => <option key={nome}>{nome}</option>)}
                         </select>
                       </label>
                       <label className="space-y-1 text-sm font-semibold">Cliente
-                        <select className={filtroClass} value={clienteRelatorios} onChange={(e) => {
-                          setClienteRelatorios(e.target.value);
-                          setDiagnosticoRelatorios('');
+                        <select className={filtroClass} value={clienteFiltro} onChange={(e) => {
+                          setClienteFiltro(e.target.value);
+                          setIdAtendimento('');
                         }}>
                           <option value="">Todos os clientes</option>
-                          {empresas.filter((empresa) => !tipoRelatorios || clientesDoTipo.has(empresa.id)).map((empresa) => <option key={empresa.id} value={empresa.id}>{empresa.nomeFantasia || empresa.nome}</option>)}
+                          {empresas.filter((empresa) => !tipoFiltro || clientesDoTipo.has(empresa.id)).map((empresa) => <option key={empresa.id} value={empresa.id}>{empresa.nomeFantasia || empresa.nome}</option>)}
                         </select>
                       </label>
                       <label className="space-y-1 text-sm font-semibold">Atendimento
-                        <select className={filtroClass} value={atendimento?.id ?? ''} onChange={(e) => setDiagnosticoRelatorios(e.target.value)}>
+                        <select className={filtroClass} value={atendimento?.id ?? ''} onChange={(e) => setIdAtendimento(e.target.value)}>
                           <option value="">Selecione o atendimento</option>
                           {filtrados.map((item) => <option key={item.id} value={item.id}>
                             {[empresas.find((empresa) => empresa.id === item.empresaId)?.nome, item.nomeProjeto || item.nome || item.tipoEmpresa, formatFirestoreDate(item.dataDiagnostico, 'dd/MM/yyyy')].filter(Boolean).join(' · ')}
@@ -20247,37 +20263,42 @@ export default function App() {
                       </label>
                     </div>
                     {filtrados.length === 0 && <p role="status">Nenhum atendimento encontrado com os filtros selecionados.</p>}
-                    <div className="flex flex-wrap gap-2 rounded-xl border bg-white p-4">
-                      <button type="button" className={botaoClass} disabled={gerandoRelatorioSegmentos || filtrados.length === 0} onClick={() => gerarRelatorioSegmentos(undefined, undefined, recorte)}>Relatório por Tipo de Negócio</button>
-                      <button type="button" className={botaoClass} disabled={gerandoRelatorioSegmentos || !clienteRelatorios || filtrados.length === 0} onClick={() => gerarRelatorioSegmentos(undefined, clienteRelatorios, recorte)}>Devolutiva do cliente (PDF)</button>
-                      <button type="button" className={botaoClass} disabled={filtrados.length === 0} onClick={() => setMostrarSgfRelatorios((aberto) => !aberto)}>Relatório SGF & Áreas</button>
-                      <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('cronograma')}>Relatório de Consultoria</button>
-                      <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('relatorio')}>Relatório do Diagnóstico</button>
-                      <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('resultado-consultoria')}>Resultado da Consultoria</button>
-                    </div>
-                    <FocoInteracaoPanel
-                      empresas={empresas}
-                      atendimentos={atendimento ? [atendimento] : filtrados}
-                      atendimentoInicial={atendimento?.id}
-                      descreverAtendimento={(item) => [
-                        empresas.find((empresa) => empresa.id === item.empresaId)?.nome || item.nomeEmpresa,
-                        item.nomeProjeto || item.nome || item.tipoEmpresa,
-                        formatFirestoreDate(item.dataDiagnostico, 'dd/MM/yyyy'),
-                      ].filter(Boolean).join(' · ') || 'Atendimento sem identificação'}
-                    />
-                    {mostrarSgfRelatorios && filtrados.length > 0 && (
-                      <RelatorioConsolidadoSgfView
-                        empresas={clienteRelatorios ? empresas.filter((empresa) => empresa.id === clienteRelatorios) : empresas}
-                        diagnosticos={filtrados}
-                        respostas={respostas}
-                        premissas={premissas}
-                        problemas={problemas}
-                        user={user}
-                        customLogo={customLogo}
-                        customConsultoraLogo={customConsultoraLogo}
-                        logoChoice={logoChoice}
-                        setPdfUrl={setPdfUrl}
+                    {paginaFoco ? (
+                      <FocoInteracaoPanel
+                        empresas={empresas}
+                        atendimentos={atendimento ? [atendimento] : filtrados}
+                        atendimentoInicial={atendimento?.id}
+                        descreverAtendimento={(item) => [
+                          empresas.find((empresa) => empresa.id === item.empresaId)?.nome || item.nomeEmpresa,
+                          item.nomeProjeto || item.nome || item.tipoEmpresa,
+                          formatFirestoreDate(item.dataDiagnostico, 'dd/MM/yyyy'),
+                        ].filter(Boolean).join(' · ') || 'Atendimento sem identificação'}
                       />
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap gap-2 rounded-xl border bg-white p-4">
+                          <button type="button" className={botaoClass} disabled={gerandoRelatorioSegmentos || filtrados.length === 0} onClick={() => gerarRelatorioSegmentos(undefined, undefined, recorte)}>Relatório por Tipo de Negócio</button>
+                          <button type="button" className={botaoClass} disabled={gerandoRelatorioSegmentos || !clienteFiltro || filtrados.length === 0} onClick={() => gerarRelatorioSegmentos(undefined, clienteFiltro, recorte)}>Devolutiva do cliente (PDF)</button>
+                          <button type="button" className={botaoClass} disabled={filtrados.length === 0} onClick={() => setMostrarSgfRelatorios((aberto) => !aberto)}>Relatório SGF & Áreas</button>
+                          <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('cronograma')}>Relatório de Consultoria</button>
+                          <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('relatorio')}>Relatório do Diagnóstico</button>
+                          <button type="button" className={botaoClass} disabled={!atendimento} onClick={() => abrirAtendimento('resultado-consultoria')}>Resultado da Consultoria</button>
+                        </div>
+                        {mostrarSgfRelatorios && filtrados.length > 0 && (
+                          <RelatorioConsolidadoSgfView
+                            empresas={clienteFiltro ? empresas.filter((empresa) => empresa.id === clienteFiltro) : empresas}
+                            diagnosticos={filtrados}
+                            respostas={respostas}
+                            premissas={premissas}
+                            problemas={problemas}
+                            user={user}
+                            customLogo={customLogo}
+                            customConsultoraLogo={customConsultoraLogo}
+                            logoChoice={logoChoice}
+                            setPdfUrl={setPdfUrl}
+                          />
+                        )}
+                      </>
                     )}
                   </section>
                 );
