@@ -124,6 +124,8 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
                 href={linkChatGPT} target="_blank" rel="noopener noreferrer">Abrir ChatGPT para ler o lote</a>
               <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
                 href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Abrir Claude para ler o lote</a>
+              <a className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800"
+                href="https://sebraecrm.my.salesforce.com/" target="_blank" rel="noopener noreferrer">Abrir FOCO</a>
             </div>
             <p>Mantenha esta aba aberta. Na IA escolhida, autorize o acesso à aba do Consultor Pro para ler o lote.</p>
             <details>
