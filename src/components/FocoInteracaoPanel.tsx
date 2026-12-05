@@ -3,6 +3,8 @@ import { isAtividadeNoRelatorio } from '../lib/domain/planoAcao';
 import type { Diagnostico, Empresa } from '../types/domain';
 
 interface FocoInteracaoPanelProps {
+  usuarioId: string;
+  tipoNegocio: string;
   empresas: Empresa[];
   atendimentos: Diagnostico[];
   atendimentoInicial?: string;
@@ -84,18 +86,31 @@ function prepararAtendimento(atendimento: Diagnostico, empresa: Empresa | undefi
   };
 }
 
-export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial, descreverAtendimento }: FocoInteracaoPanelProps) {
+export function FocoInteracaoPanel({ usuarioId, tipoNegocio, empresas, atendimentos, atendimentoInicial, descreverAtendimento }: FocoInteracaoPanelProps) {
   const idOpcoes = useId();
   const [selecionados, setSelecionados] = useState<string[] | null>(null);
   const [busca, setBusca] = useState('');
   const [incluirDocumentos, setIncluirDocumentos] = useState(false);
-  const [camposInteracao, setCamposInteracao] = useState<Partial<Record<CampoFoco, string>>>({
-    sebrae: 'SEBRAE - CEARÁ',
-    sebraeProtocolo: 'SEBRAE - CEARÁ',
-    canalAtendimento: 'Ponto de Parceiro',
-    projeto: 'A.N - Qualificação e Renda',
-    acao: 'Consultorias Gerenciais',
+  const chaveFormulario = `consultor-pro:foco:formulario:${JSON.stringify([usuarioId, tipoNegocio])}`;
+  const [camposInteracao, setCamposInteracao] = useState<Partial<Record<CampoFoco, string>>>(() => {
+    const campos: Partial<Record<CampoFoco, string>> = {
+      sebrae: 'SEBRAE - CEARÁ',
+      sebraeProtocolo: 'SEBRAE - CEARÁ',
+      canalAtendimento: 'Ponto de Parceiro',
+      projeto: 'A.N - Qualificação e Renda',
+      acao: 'Consultorias Gerenciais',
+    };
+    try {
+      const salvos = JSON.parse(localStorage.getItem(chaveFormulario) ?? 'null');
+      for (const [chave] of camposFoco) {
+        if (typeof salvos?.[chave] === 'string') campos[chave] = salvos[chave];
+      }
+    } catch {
+      // Os valores padrão continuam disponíveis se o armazenamento estiver indisponível.
+    }
+    return campos;
   });
+  const [statusFormulario, setStatusFormulario] = useState('');
   const [statusCopia, setStatusCopia] = useState('');
 
   const ids = selecionados ?? (atendimentoInicial ? [atendimentoInicial] : []);
@@ -177,6 +192,10 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
         <section aria-label="Dados da interação no FOCO" className="space-y-2">
           <h3 className="font-semibold">Dados da interação no FOCO</h3>
           <p className="text-slate-600">Os valores preenchidos serão incluídos em todos os atendimentos selecionados.</p>
+          <p className="text-slate-600">
+            {tipoNegocio ? `Dados de ${tipoNegocio}` : 'Dados gerais'} · Salvos automaticamente neste navegador.
+          </p>
+          {statusFormulario && <p role="status">{statusFormulario}</p>}
           <div className="grid gap-4 md:grid-cols-2">
             {formulariosFoco.map(({ titulo, campos }) => (
               <fieldset key={titulo} className="min-w-0 space-y-3 rounded-lg border border-slate-300 p-4">
@@ -191,7 +210,14 @@ export function FocoInteracaoPanel({ empresas, atendimentos, atendimentoInicial,
                       placeholder={chave === 'unidadeOrganizacional' ? 'Unidade de Articulação Institucional e de Polít…' : undefined}
                       onChange={(event) => {
                         const valor = event.target.value;
-                        setCamposInteracao((atual) => ({ ...atual, [chave]: valor }));
+                        const atualizados = { ...camposInteracao, [chave]: valor };
+                        setCamposInteracao(atualizados);
+                        try {
+                          localStorage.setItem(chaveFormulario, JSON.stringify(atualizados));
+                          setStatusFormulario('Dados salvos neste navegador.');
+                        } catch {
+                          setStatusFormulario('O navegador não conseguiu salvar os dados.');
+                        }
                         setStatusCopia('');
                       }}
                       className="mt-1 block w-full rounded-lg border border-slate-300 p-2"

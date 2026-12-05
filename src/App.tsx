@@ -20265,6 +20265,9 @@ export default function App() {
                     {filtrados.length === 0 && <p role="status">Nenhum atendimento encontrado com os filtros selecionados.</p>}
                     {paginaFoco ? (
                       <FocoInteracaoPanel
+                        key={JSON.stringify([user?.uid ?? 'local', tipoFiltro])}
+                        usuarioId={user?.uid ?? 'local'}
+                        tipoNegocio={tipoFiltro}
                         empresas={empresas}
                         atendimentos={atendimento ? [atendimento] : filtrados}
                         atendimentoInicial={atendimento?.id}
