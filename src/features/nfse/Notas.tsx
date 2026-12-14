@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { auth } from "../../firebase";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../firebase";
 import type { Diagnostico, Empresa } from "../../types/domain";
 import { formatFirestoreDate } from "../../lib/formatters/dates";
 import {
@@ -84,6 +85,12 @@ export default function Notas({
     [busy, lock] = useState(false),
     [review, preview] = useState<Form | null>(null),
     [filter, search] = useState("");
+  const [offline, setOffline] = useState("");
+  const profileRef = doc(db, "users", uid);
+  function defaults(source: Partial<Form> = {}) {
+    const keys = ["empresa","cnpj","municipio","serie","aliquota","hora","codigo","nbs","municipal","cidade","local"] as const;
+    return Object.fromEntries(keys.map(k => [k, typeof source[k] === "string" ? source[k].slice(0,150) : ""]));
+  }
   const [hours, setHours] = useState("");
   const active = diagnosticos.find((d) => d.id === f.atendimento);
   const company = (d?: Diagnostico) =>
@@ -130,7 +137,12 @@ export default function Notas({
     }
   }
   async function load() {
-    const value: State = await api("list");
+    const value: State = await api("list").catch((err) => {
+      setOffline(err.message);
+      setState(empty);
+      throw err;
+    });
+    setOffline("");
     setState(value);
     return value;
   }
@@ -180,8 +192,10 @@ export default function Notas({
   }
   useEffect(() => {
     void run(async () => {
-      const v = await load();
-      choose(selected, { ...initial, ...v.profile });
+      const [fiscal, settings] = await Promise.allSettled([load(), getDoc(profileRef)]);
+      const saved = settings.status === "fulfilled" ? settings.value.data()?.nfsePerfil : undefined;
+      choose(selected, { ...initial, ...defaults(saved ?? (fiscal.status === "fulfilled" ? fiscal.value.profile : {})) });
+      if (settings.status === "rejected") message("Não foi possível carregar os padrões da conta.");
     });
   }, []);
   function group(...keys: (keyof Form)[]) {
@@ -266,6 +280,10 @@ export default function Notas({
             </button>
           ))}
         </nav>
+        {offline && <p className="rounded-lg bg-blue-50 p-3 text-sm">
+          Modo de preparação. Você pode salvar os padrões e copiar a descrição para o Emissor Nacional.
+          Histórico e transmissão indisponíveis. {offline}
+        </p>}
         {msg && (
           <p role="alert" className="p-3 bg-amber-50 rounded-lg break-words">
             {msg}
@@ -303,8 +321,8 @@ export default function Notas({
               className={primary}
               onClick={() =>
                 run(async () => {
-                  await api("profile", { form: f });
-                  await load();
+                  if (auth.currentUser?.uid !== uid) throw Error("Entre novamente.");
+                  await setDoc(profileRef, { nfsePerfil: defaults(f) }, {merge: true});
                   message("Padrões salvos nesta conta.");
                 })
               }
@@ -539,13 +557,20 @@ export default function Notas({
               {state.prod ? "Emitir NFS-e" : "Enviar para homologação"}
             </button>
             {!state.cnpj && <p>Configure o A1 para transmitir.</p>}
+            <div className="flex flex-wrap items-center gap-3">
+              <button className={btn} onClick={() => run(async () => {
+                await navigator.clipboard.writeText(detail(review));
+                message("Descrição copiada. Confira o valor e os dados no portal.");
+              })}>Copiar descrição</button>
+              <a href="https://www.nfse.gov.br/EmissorNacional/" target="_blank" rel="noreferrer" className="text-blue-700">Abrir Emissor Nacional</a>
+            </div>
           </div>
         )}
         {tab === 1 && (
           <div className={card}>
             <div className="flex flex-wrap gap-4 justify-between">
               <strong>
-                A receber · {brl(open.reduce((v, r) => v + r.total, 0))}
+                {offline ? "Saldo indisponível" : "A receber · " + brl(open.reduce((v, r) => v + r.total, 0))}
               </strong>
               <button
                 className={btn}
@@ -558,7 +583,7 @@ export default function Notas({
                 Atualizar histórico
               </button>
             </div>
-            {!state.rows.length && <p>Nenhuma DPS registrada aqui.</p>}
+            {!offline && !state.rows.length && <p>Nenhuma DPS registrada aqui.</p>}
             {state.rows.map((r) => (
               <article
                 key={r.ref}

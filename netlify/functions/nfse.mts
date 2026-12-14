@@ -35,25 +35,6 @@ export default async function handler(req: Request) {
         rows: rows.docs.map((d) => ({ ...d.data(), ref: d.id })),
       });
     }
-    if (action === "profile") {
-      const profile = Object.fromEntries(
-        [
-          "empresa",
-          "cnpj",
-          "municipio",
-          "serie",
-          "aliquota",
-          "hora",
-          "codigo",
-          "nbs",
-          "municipal",
-          "cidade",
-          "local",
-        ].map((k) => [k, String(form[k] || "").slice(0, 150)]),
-      );
-      await account.set({ profile }, { merge: true });
-      return reply({ ok: true });
-    }
     if (action === "paid" || action === "xml" || action === "check") {
       if (!/^[\w-]{1,170}$/.test(ref)) return fail("Referência inválida.");
       const row = notes.doc(ref),
