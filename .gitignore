@@ -7,3 +7,8 @@ coverage/
 *.zip
 .env*
 !.env.example
+
+*.pfx
+*.p12
+*.key
+*.pem

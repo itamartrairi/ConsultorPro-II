@@ -1,3 +1,4 @@
+import Notas from './features/nfse/Notas';
 import * as XLSX from 'xlsx';
 import React, { useState, useEffect, useMemo, Component, useRef } from 'react';
 import html2canvas from 'html2canvas-pro';
@@ -10805,7 +10806,7 @@ export default function App() {
   const isSubmittingCredenciadaRef = useRef(false);
   const [calculatingMaturity, setCalculatingMaturity] = useState(false);
   const [generatingPlan, setGeneratingPlan] = useState(false);
-  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'foco' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio'>('landing');
+  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'nfse' | 'foco' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio'>('landing');
   const [clienteRelatorios, setClienteRelatorios] = useState('');
   const [tipoRelatorios, setTipoRelatorios] = useState('');
   const [diagnosticoRelatorios, setDiagnosticoRelatorios] = useState('');
@@ -13806,6 +13807,7 @@ export default function App() {
             active={view === 'central-relatorios'}
             onClick={() => setView('central-relatorios')}
           />
+          {!isConsultorMembro && <NavItem icon={FileSpreadsheet} label="Nota Fiscal" active={view === 'nfse'} onClick={() => setView('nfse')} />}
           <NavItem
             icon={TrendingUp}
             label="Avaliação"
@@ -20203,6 +20205,11 @@ export default function App() {
                     setView={setView}
                   />
                 </motion.div>
+              )}
+              {view === 'nfse' && !isConsultorMembro && user && (
+                <Notas key={user.uid} uid={user.uid} diagnosticos={diagnosticos} empresas={empresas}
+                  selected={diagnosticoRelatorios || selectedDiagnostico?.id || ''}
+                  generate={async contents => (await getAI().models.generateContent({model: 'gemini-3.6-flash', contents})).text || ''} />
               )}
               {(view === 'central-relatorios' || view === 'foco') && (() => {
                 const paginaFoco = view === 'foco';
