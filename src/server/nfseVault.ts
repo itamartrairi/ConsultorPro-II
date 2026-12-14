@@ -37,5 +37,11 @@ export function open(
 }
 
 export function vaultReady() {
-  try { return master().length === 32; } catch { return false; }
+  try {
+    const probe = randomBytes(16).toString("hex");
+    const value = seal("check", "check", { key: probe, cert: "" });
+    return open("check", "check", value).key === probe;
+  } catch {
+    return false;
+  }
 }

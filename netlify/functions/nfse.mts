@@ -1,3 +1,4 @@
+import type { Context } from "@netlify/functions";
 import { getAdminDb, verifyFirebaseUser } from "../../src/server/firebaseAdmin";
 import { dps, sefin, unpack, validKey } from "../../src/server/dps";
 import { inspectA1 } from "../../src/features/nfse/a1";
@@ -10,7 +11,7 @@ export const config = { path: "/api/nfse" };
 const reply = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (error: string, status = 400) => reply({ error }, status);
-export default async function handler(req: Request) {
+export default async function handler(req: Request, context: Context) {
   if (req.method !== "POST") return fail("Use POST.", 405);
   const user = await verifyFirebaseUser(req.headers.get("authorization"));
   if (!user) return fail("Entre novamente no Consultor Pro.", 401);
@@ -28,7 +29,7 @@ export default async function handler(req: Request) {
     const current = await vaultRef.get();
     const vault = current.data();
     const version = current.updateTime?.toDate().toISOString() || "";
-    const enabled = vaultReady() && process.env.CONTEXT === "production";
+    const enabled = context?.deploy?.context === "production" && vaultReady();
     if (action === "certificate") {
       if (!enabled) return fail("Configure a chave de proteção no ambiente de produção.", 503);
       if (typeof file !== "string" || typeof password !== "string" || previous !== version)
@@ -58,7 +59,7 @@ export default async function handler(req: Request) {
     const prod =
       vault?.production === true &&
       vault?.tested === true &&
-      process.env.CONTEXT === "production" &&
+      enabled &&
       process.env.NFSE_PRODUCTION === "1";
     if (action === "list") {
       const rows = await notes.orderBy("created", "desc").get();

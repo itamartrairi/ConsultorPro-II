@@ -84,6 +84,7 @@ export default function Certificado({cnpj,status,save}:Props){
       <p>Senha, chave e datas verificadas localmente. Certificado ainda não salvo.</p>
       {!same&&<p className="text-amber-800">Confira o CNPJ do prestador e salve a configuração antes de vincular o A1 da mesma empresa.</p>}
     </div>}
+    {status.enabled && !status.cnpj && <p className="text-sm text-emerald-800">Servidor e criptografia verificados. Selecione e valide o A1 para poder salvá-lo.</p>}
     {!status.enabled&&<p className="text-sm text-amber-800">Validação local disponível. Para salvar, configure o Firebase Admin e a chave de proteção no servidor.</p>}
     {message&&<p role="status" className="text-sm font-medium">{message}</p>}
     <div className="flex flex-wrap gap-2">
