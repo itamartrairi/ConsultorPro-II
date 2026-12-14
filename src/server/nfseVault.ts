@@ -35,3 +35,7 @@ export function open(
     ]).toString(),
   );
 }
+
+export function vaultReady() {
+  try { return master().length === 32; } catch { return false; }
+}

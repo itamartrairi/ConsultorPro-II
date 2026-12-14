@@ -1,3 +1,4 @@
+import Certificado from "./Certificado";
 import React, { useState, useEffect } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../firebase";
@@ -26,6 +27,9 @@ type Row = {
   id: string;
 };
 type State = {
+  enabled?: boolean;
+  expires?: string;
+  version?: string;
   prod: boolean;
   rows: Row[];
   profile: Partial<Form>;
@@ -112,6 +116,8 @@ export default function Notas({
     if (u?.uid !== uid) throw Error("Acesse a conta do titular.");
     const res = await fetch("/api/nfse", {
       method: "POST",
+      redirect: "error",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + (await u.getIdToken()),
@@ -292,6 +298,10 @@ export default function Notas({
         {busy && <p role="status">Processando…</p>}
         {tab === 2 && (
           <div className={card}>
+            <Certificado cnpj={f.cnpj} status={state} save={async data=>{
+              await api("certificate", data);
+              await load();
+            }}/>
             <h2 className="font-bold">Prestador e valores padrão</h2>
             <p>
               Para ME/EPP com apuração federal e municipal pelo Simples
@@ -302,7 +312,7 @@ export default function Notas({
               Identificador do titular: {uid} ·{" "}
               {state.cnpj
                 ? "A1 vinculado a " + state.cnpj
-                : "O administrador deve configurar o A1 no servidor."}
+                : "Salve o CNPJ do prestador antes de vincular o certificado."}
             </p>
             {group(
               "empresa",

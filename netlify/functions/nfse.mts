@@ -1,8 +1,11 @@
 import { getAdminDb, verifyFirebaseUser } from "../../src/server/firebaseAdmin";
 import { dps, sefin, unpack, validKey } from "../../src/server/dps";
-import { open } from "../../src/server/nfseVault";
+import { inspectA1 } from "../../src/features/nfse/a1";
+import { cleanDigits } from "../../src/lib/formatters/br";
+import { getAdminApp } from "../../src/server/firebaseAdmin";
+import { open, seal, vaultReady } from "../../src/server/nfseVault";
 import { validate, totals } from "../../src/features/nfse/model";
-import { X509Certificate } from "node:crypto";
+import { X509Certificate, createPrivateKey } from "node:crypto";
 export const config = { path: "/api/nfse" };
 const reply = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -15,12 +18,43 @@ export default async function handler(req: Request) {
   if (!db) return fail("Configure o Firebase Admin no servidor.", 503);
   try {
     const body = await req.text();
-    if (body.length > 30000) return fail("Requisição muito extensa.");
-    const { action, form, ref, production } = JSON.parse(body);
+    if (body.length > 360000) return fail("Requisição muito extensa.");
+    const { action, form, ref, production, file, password, previous } = JSON.parse(body);
+    if (action !== "certificate" && body.length > 30000) return fail("Requisição muito extensa.");
     const uid = user.uid;
     const account = db.collection("nfseContas").doc(uid);
     const notes = account.collection("notas");
-    const vault = (await db.collection("nfseVault").doc(uid).get()).data();
+    const vaultRef = db.collection("nfseVault").doc(uid);
+    const current = await vaultRef.get();
+    const vault = current.data();
+    const version = current.updateTime?.toDate().toISOString() || "";
+    const enabled = vaultReady() && process.env.CONTEXT === "production";
+    if (action === "certificate") {
+      if (!enabled) return fail("Configure a chave de proteção no ambiente de produção.", 503);
+      if (typeof file !== "string" || typeof password !== "string" || previous !== version)
+        return fail("Atualize a página e confira o certificado vinculado.", 409);
+      const owner = await getAdminApp()!.auth().getUser(uid);
+      if (!owner.emailVerified || owner.disabled) return fail("Use a conta verificada do titular.", 403);
+      const profile = db.collection("users").doc(uid);
+      const expected = cleanDigits((await profile.get()).data()?.nfsePerfil?.cnpj);
+      if (!expected) return fail("Salve primeiro o CNPJ do prestador.");
+      if (vault && vault.cnpj !== expected) return fail("Para mudar de empresa, contate o administrador.");
+      let parsed;
+      try { parsed = inspectA1(file, password, expected); }
+      catch (e) { return fail((e as Error).message); }
+      const {cnpj, credentials, expires} = parsed;
+      const x509 = new X509Certificate(credentials.cert);
+      if (!x509.checkPrivateKey(createPrivateKey(credentials.key))) return fail("Chave incompatível.");
+      const encrypted = seal(uid, cnpj, credentials);
+      const stored = await db.runTransaction(async tx => {
+        const [latest, settings] = await tx.getAll(vaultRef, profile);
+        if ((latest.updateTime?.toDate().toISOString() || "") !== previous ||
+          cleanDigits(settings.data()?.nfsePerfil?.cnpj) !== cnpj) return false;
+        tx.set(vaultRef, {cnpj, encrypted, expires, production: false, tested: false});
+        return true;
+      });
+      return stored ? reply({ok:true}) : fail("Os dados mudaram. Atualize a página.",409);
+    }
     const prod =
       vault?.production === true &&
       vault?.tested === true &&
@@ -29,7 +63,8 @@ export default async function handler(req: Request) {
     if (action === "list") {
       const rows = await notes.orderBy("created", "desc").get();
       return reply({
-        prod,
+        prod, enabled, version,
+        expires: vault?.expires || "",
         cnpj: vault?.cnpj || "",
         profile: (await account.get()).data()?.profile || {},
         rows: rows.docs.map((d) => ({ ...d.data(), ref: d.id })),

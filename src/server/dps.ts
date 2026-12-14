@@ -1,31 +1,11 @@
 import { SignedXml } from "xml-crypto";
-import forge from "node-forge";
+import { inspectA1 } from "../features/nfse/a1";
 import { request } from "node:https";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { type Form, cents, totals, detail } from "../features/nfse/model";
 
 export function readA1(file: string, password: string, cnpj: string) {
-  const p12 = forge.pkcs12.pkcs12FromAsn1(
-    forge.asn1.fromDer(forge.util.decode64(file)),
-    false,
-    password,
-  );
-  const bags = p12.safeContents.flatMap((c) => c.safeBags);
-  const key = bags.find((b) => b.key)?.key;
-  const cert = bags.find(
-    (b) => b.cert && key && b.cert.publicKey.n.compareTo(key.n) === 0,
-  )?.cert;
-  if (
-    !cert ||
-    !cert.subject.getField("CN")?.value.endsWith(":" + cnpj) ||
-    cert.validity.notAfter < new Date() ||
-    cert.validity.notBefore > new Date()
-  )
-    throw Error("A1");
-  return {
-    key: forge.pki.privateKeyToPem(key),
-    cert: forge.pki.certificateToPem(cert),
-  };
+  return inspectA1(file, password, cnpj).credentials;
 }
 type Credentials = ReturnType<typeof readA1>;
 const esc = (v: string) =>
