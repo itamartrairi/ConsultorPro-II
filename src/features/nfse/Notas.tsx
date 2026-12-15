@@ -1,3 +1,4 @@
+import { indexarAtendimentos, pesquisarAtendimentos } from "./pesquisa";
 import Certificado from "./Certificado";
 import React, { useState, useEffect } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
@@ -96,7 +97,16 @@ export default function Notas({
     return Object.fromEntries(keys.map(k => [k, typeof source[k] === "string" ? source[k].slice(0,150) : ""]));
   }
   const [hours, setHours] = useState("");
-  const active = diagnosticos.find((d) => d.id === f.atendimento);
+  const indice = React.useMemo(
+    () => indexarAtendimentos(diagnosticos, empresas), [diagnosticos, empresas],
+  );
+  const buscando = !!filter.trim();
+  const resultados = pesquisarAtendimentos(indice, filter);
+  const active = buscando ? undefined : diagnosticos.find(d => d.id === f.atendimento);
+  function selecionar(id: string) {
+    search("");
+    if (id !== f.atendimento) choose(id);
+  }
   const company = (d?: Diagnostico) =>
     empresas.find((e) => e.id === d?.empresaId);
   const name = (d: Diagnostico) =>
@@ -345,44 +355,58 @@ export default function Notas({
           <>
             <div className={card}>
               <h2 className="font-bold">1. Atendimento</h2>
-              <input
-                className={input}
-                placeholder="Pesquisar cliente ou projeto"
-                value={filter}
-                onChange={(e) => search(e.target.value)}
-              />
-              <select
-                aria-label="Atendimento"
-                className={input}
-                value={f.atendimento}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Selecione a consultoria</option>
-                {diagnosticos
-                  .filter(
-                    (d) =>
-                      d.id === f.atendimento ||
-                      [
-                        name(d),
-                        d.nomeProjeto,
-                        d.nome,
-                        d.dadosConsultoria?.codigoSgf,
-                      ]
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(filter.toLowerCase()),
-                  )
-                  .map((d) => (
-                    <option value={d.id} key={d.id}>
-                      {name(d)} ·{" "}
-                      {d.nomeProjeto ||
-                        d.nome ||
-                        d.dadosConsultoria?.areaConsultoria}{" "}
-                      · {formatFirestoreDate(d.dataDiagnostico)} ·{" "}
-                      {d.id.slice(-6)}
-                    </option>
+              <div className="flex items-center gap-2">
+                <input
+                  type="search"
+                  className={input}
+                  aria-label="Pesquisar atendimento"
+                  placeholder="Cliente, projeto, CPF/CNPJ ou SGF"
+                  value={filter}
+                  onChange={e => search(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Escape") search("");
+                    if (e.key === "Enter" && buscando) {
+                      e.preventDefault();
+                      if (resultados.length === 1) selecionar(resultados[0].id);
+                    }
+                  }}
+                />
+                {filter && <button type="button" className={btn} onClick={() => search("")}>
+                  Limpar
+                </button>}
+              </div>
+              {buscando ? (
+                <div className="space-y-2">
+                  <p role="status" className="text-sm text-slate-600">
+                    {resultados.length === 0
+                      ? "Nenhum atendimento encontrado. Tente outro termo ou limpe a pesquisa."
+                      : resultados.length === 1
+                        ? "1 atendimento encontrado. Clique ou pressione Enter para selecionar."
+                        : resultados.length + " atendimentos encontrados. Selecione um abaixo."}
+                  </p>
+                  {resultados.length > 0 && (
+                    <ul aria-label="Resultados da pesquisa" className="max-h-64 overflow-y-auto divide-y rounded-lg border border-slate-200">
+                      {resultados.map(item => (
+                        <li key={item.id}>
+                          <button type="button" onClick={() => selecionar(item.id)}
+                            className="block w-full px-3 py-3 text-left text-sm break-words hover:bg-blue-50 focus:bg-blue-50">
+                            {item.titulo}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <select aria-label="Atendimento" className={input} value={f.atendimento}
+                  onChange={e => selecionar(e.target.value)}>
+                  <option value="">Selecione a consultoria</option>
+                  {indice.map(item => (
+                    <option value={item.id} key={item.id}>{item.titulo}</option>
                   ))}
-              </select>
+                </select>
+              )}
               {active && (
                 <p>
                   {done(active).length} atividades concluídas · Carga prevista:{" "}
@@ -391,7 +415,7 @@ export default function Notas({
                     "não informada"}
                 </p>
               )}
-              {blocked && (
+              {!buscando && blocked && (
                 <p className="text-amber-800">
                   Já existe uma DPS para este atendimento. Consulte o histórico.
                 </p>
@@ -630,6 +654,7 @@ export default function Notas({
                   <button
                     className={btn}
                     onClick={() => {
+                      search("");
                       set(r.form);
                       setHours("");
                       setTab(0);
