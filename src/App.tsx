@@ -13807,7 +13807,6 @@ export default function App() {
             active={view === 'central-relatorios'}
             onClick={() => setView('central-relatorios')}
           />
-          {!isConsultorMembro && <NavItem icon={FileSpreadsheet} label="Nota Fiscal" active={view === 'nfse'} onClick={() => setView('nfse')} />}
           <NavItem
             icon={TrendingUp}
             label="Avaliação"
@@ -13834,6 +13833,7 @@ export default function App() {
             active={view === 'foco'}
             onClick={() => setView('foco')}
           />
+          {!isConsultorMembro && <NavItem icon={FileSpreadsheet} label="Nota Fiscal" active={view === 'nfse'} onClick={() => setView('nfse')} />}
           {isAdmin && (
             <NavItem
               icon={Trophy}
