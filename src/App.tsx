@@ -1,7 +1,5 @@
-import Notas from './features/nfse/Notas';
-import * as XLSX from 'xlsx';
+import { XLSX, jsPDF, autoTable, garantirBibliotecasPesadas, bibliotecasPesadasProntas, precarregarBibliotecasPesadas } from './lib/heavyLibs';
 import React, { useState, useEffect, useMemo, Component, useRef } from 'react';
-import html2canvas from 'html2canvas-pro';
 import { 
   collection, 
   query, 
@@ -34,21 +32,27 @@ import {
   sendPasswordResetEmail
 } from 'firebase/auth';
 import { db, auth, seedPremissasIfEmpty, checkCloudConnection } from './firebase';
-import { ProjectsView } from './components/ProjectsView';
 import { ReplicateDiagnosticoModal } from './components/ReplicateDiagnosticoModal';
 import { EditDiagnosisDateModal } from './components/EditDiagnosisDateModal';
 import { CopySgfConsultoriaModal } from './components/CopySgfConsultoriaModal';
-import { AgendaView } from './components/AgendaView';
-import { MacroDashboardView } from './components/MacroDashboardView';
 import { SyncStatusPanel } from './components/SyncStatusPanel';
-import MaturidadeView from './components/MaturidadeView';
-import { ResultadoConsultoriaView } from './components/ResultadoConsultoriaView';
-import { RelatorioConsolidadoSgfView } from './components/RelatorioConsolidadoSgfView';
-import { FocoInteracaoPanel } from './components/FocoInteracaoPanel';
 import { SmartSyncModal, type SyncSummary } from './components/SmartSyncModal';
 import { BackupExportModal, type BackupExportStats } from './components/BackupExportModal';
 import { ConnectionStatus } from './components/SettingsView';
 import { GeminiApiKeyTutorialModal } from './components/GeminiApiKeyTutorialModal';
+import { lazyView } from './lib/lazyView';
+
+// Telas carregadas sob demanda: o código de cada uma só é baixado quando o consultor
+// abre a tela, deixando a abertura do app mais leve (principalmente no celular).
+const Notas = lazyView(() => import('./features/nfse/Notas'));
+const ProjectsView = lazyView(() => import('./components/ProjectsView').then(m => ({ default: m.ProjectsView })));
+const AgendaView = lazyView(() => import('./components/AgendaView').then(m => ({ default: m.AgendaView })));
+const MacroDashboardView = lazyView(() => import('./components/MacroDashboardView').then(m => ({ default: m.MacroDashboardView })));
+const MaturidadeView = lazyView(() => import('./components/MaturidadeView'));
+const ResultadoConsultoriaView = lazyView(() => import('./components/ResultadoConsultoriaView').then(m => ({ default: m.ResultadoConsultoriaView })));
+const RelatorioConsolidadoSgfView = lazyView(() => import('./components/RelatorioConsolidadoSgfView').then(m => ({ default: m.RelatorioConsolidadoSgfView })));
+const FocoInteracaoPanel = lazyView(() => import('./components/FocoInteracaoPanel').then(m => ({ default: m.FocoInteracaoPanel })));
+const HelpView = lazyView(() => import('./components/HelpView').then(m => ({ default: m.HelpView })));
 import { getCachedAI, setCachedAI, generateAICacheKey } from './lib/aiCache';
 
 import { 
@@ -150,8 +154,6 @@ import {
   AreaChart,
   Area
 } from 'recharts';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
@@ -3191,6 +3193,7 @@ const CronogramaView = ({
    * 'Total' = todas. Em todos os casos só entram atividades com status Concluído.
    */
   const generateCronogramaPDF = (escopo: 'Parcial' | 'Final' | 'Total') => {
+    if (!bibliotecasPesadasProntas()) { garantirBibliotecasPesadas().then(() => generateCronogramaPDF(escopo)).catch(() => alert('Não foi possível carregar o gerador de arquivos. Verifique a internet e tente de novo.')); return; }
     try {
       if (!selectedEmpresa || !selectedDiagnostico || atividades.length === 0) {
         alert("Dados insuficientes para gerar o relatório. Verifique se a empresa e o diagnóstico estão selecionados e se há atividades no cronograma.");
@@ -6079,6 +6082,7 @@ const RelatorioView = ({
   };
 
   const old_generateRelatorioPDF = async () => {
+    await garantirBibliotecasPesadas();
     try {
       if (!selectedEmpresa || !selectedDiagnostico) {
         alert("Selecione uma empresa e um diagnóstico para gerar o relatório.");
@@ -10337,7 +10341,6 @@ import {
 } from './lib/domain/planoAcao';
 import { carregarModelos, salvarModelos, criarModeloPadrao, garantirModeloPadrao, encontrarModeloDoSegmento, MODELOS_EVENTO, aplicarModeloAoRelatorio, idDoModeloPadrao, definirComoPadrao } from './lib/domain/modelosRelatorio';
 import { montarRelatorioSegmentos } from './lib/domain/relatorioSegmentos';
-import { gerarPdfDevolutivaCliente, gerarPdfRelatorioSegmentos } from './lib/relatorios/pdfSegmentos';
 import {
   deduplicateRespostas,
   loadAllLocalRespostas,
@@ -10359,7 +10362,6 @@ import {
   type ConsultorAcesso,
 } from './lib/consultorAccess';
 import { ConsultoresEditor } from './components/ConsultoresEditor';
-import { HelpView } from './components/HelpView';
 import { LoginView } from './features/auth/components/LoginView';
 
 export {
@@ -10653,6 +10655,8 @@ const MarkdownText = ({ text }: { text: string }) => {
 };
 
 export default function App() {
+  // Baixa em segundo plano as bibliotecas de Excel/PDF depois que o app abre.
+  useEffect(() => { precarregarBibliotecasPesadas(); }, []);
   // Phase 2: auth from context (AuthProvider in main.tsx)
   const {
     user: authUser,
@@ -13302,6 +13306,7 @@ export default function App() {
   const handleLogout = () => signOut(auth);
 
   const generatePlanoAcaoPDF = async () => {
+    await garantirBibliotecasPesadas();
     try {
       const filteredTarefas = deduplicateTarefasPlano(
         tarefasPlano.filter(t => selectedDiagnostico && t.diagnosticoId === selectedDiagnostico.id)
@@ -15882,6 +15887,7 @@ export default function App() {
    * segmento, com a mesma classificação de criticidade dos relatórios individuais.
    */
   const gerarRelatorioSegmentos = async (tipoDeNegocio?: string, empresaId?: string, recorte?: Diagnostico[]) => {
+    const { gerarPdfDevolutivaCliente, gerarPdfRelatorioSegmentos } = await import('./lib/relatorios/pdfSegmentos');
     setGerandoRelatorioSegmentos(true);
     try {
       // Respostas de TODOS os diagnósticos: cópia local + nuvem (a nuvem prevalece)
@@ -16603,6 +16609,7 @@ export default function App() {
   };
 
   const downloadTemplate = () => {
+    if (!bibliotecasPesadasProntas()) { garantirBibliotecasPesadas().then(() => downloadTemplate()).catch(() => alert('Não foi possível carregar o gerador de arquivos. Verifique a internet e tente de novo.')); return; }
     const wb = XLSX.utils.book_new();
     
     // Problemas Template
@@ -16648,6 +16655,7 @@ export default function App() {
   };
 
   const downloadRegistros = () => {
+    if (!bibliotecasPesadasProntas()) { garantirBibliotecasPesadas().then(() => downloadRegistros()).catch(() => alert('Não foi possível carregar o gerador de arquivos. Verifique a internet e tente de novo.')); return; }
     const wb = XLSX.utils.book_new();
     
     // Problemas Registrados
@@ -16694,6 +16702,7 @@ export default function App() {
   };
 
   const processImportExcel = async (file: File, finalType: string) => {
+    await garantirBibliotecasPesadas();
     setIsModalOpen(false); // Close the confirmation modal
     
     const reader = new FileReader();
@@ -17848,6 +17857,7 @@ export default function App() {
   };
 
   const generatePDF = () => {
+    if (!bibliotecasPesadasProntas()) { garantirBibliotecasPesadas().then(() => generatePDF()).catch(() => alert('Não foi possível carregar o gerador de arquivos. Verifique a internet e tente de novo.')); return; }
     const diagId = selectedDiagnostico?.id;
     const excludedIds = selectedDiagnostico?.excludedPremissaIds || [];
     const isQExcluded = (r: Resposta) => {
@@ -18002,6 +18012,7 @@ export default function App() {
 
     /** Planilha "Baixar Dados" respeitando os filtros de área, tipo de negócio e tag. */
     const baixarDadosFiltrados = () => {
+      if (!bibliotecasPesadasProntas()) { garantirBibliotecasPesadas().then(() => baixarDadosFiltrados()).catch(() => alert('Não foi possível carregar o gerador de arquivos. Verifique a internet e tente de novo.')); return; }
       const probs = filtrarProblemas();
       const prems = filtrarPremissas();
       const sols = filtrarSolucoes();

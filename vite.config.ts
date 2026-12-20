@@ -24,6 +24,9 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id: string) {
+            // Ajudantes internos do Vite/Rollup ficam num arquivo próprio e pequeno; senão eles
+            // caem dentro de um vendor pesado (ex.: PDF) e obrigam a baixá-lo na abertura do app.
+            if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'vite-runtime';
             if (!id.includes('node_modules')) return;
             if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/.test(id)) return 'vendor-react';
             if (id.includes('/@firebase/') || id.includes('/firebase/')) return 'vendor-firebase';

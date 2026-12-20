@@ -3,7 +3,7 @@
  * Extraído do App.tsx (Fase 1 da refatoração).
  */
 
-import html2canvas from 'html2canvas-pro';
+// html2canvas é carregado sob demanda (só quando um PDF com gráfico é gerado).
 
 export function oklchToRgb(oklchStr: string): string {
   try {
@@ -63,6 +63,7 @@ export function oklchToRgb(oklchStr: string): string {
 }
 
 export async function captureElementWithHtml2Canvas(elt: HTMLElement) {
+  const { default: html2canvas } = await import('html2canvas-pro');
   return html2canvas(elt, {
     scale: 2,
     useCORS: true,
