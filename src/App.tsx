@@ -13689,6 +13689,16 @@ export default function App() {
     </button>
   );
 
+  // Cabeçalho de etapa no menu lateral (agrupa as ferramentas pela fase da consultoria)
+  const NavHeader = ({ step, label }: { step?: string; label: string }) => (
+    <div className="flex items-center gap-2 px-4 pt-4 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
+      {step && (
+        <span className="w-4 h-4 shrink-0 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[9px]">{step}</span>
+      )}
+      <span className="truncate">{label}</span>
+    </div>
+  );
+
   const NavGroup = ({ icon: Icon, label, groupKey, count, children }: any) => {
     const isOpen = !!expandedMenu[groupKey];
     return (
@@ -13765,22 +13775,24 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-2 overflow-y-auto">
-          <NavItem 
-            icon={Home} 
-            label="Início" 
-            active={view === 'home'} 
-            onClick={() => { setView('home'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }} 
-          />
-          <NavItem 
-            icon={Settings} 
-            label="Configurações" 
-            active={view === 'settings'} 
-            onClick={() => setView('settings')} 
+        <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
+          {/* Menu organizado pela jornada da consultoria: Diagnóstico → Planejamento → Implementação → Acompanhamento */}
+          <NavItem
+            icon={Home}
+            label="Início"
+            active={view === 'home'}
+            onClick={() => { setView('home'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
           />
 
-          <div className="pt-2" />
+          <NavHeader step="1" label="Clientes & Atendimento" />
+          <NavItem
+            icon={Briefcase}
+            label="Gestão & Atendimento"
+            active={isNavSectionActive('gestao')}
+            onClick={() => openNavSection('gestao')}
+          />
 
+          <NavHeader step="2" label="Diagnóstico" />
           <NavItem
             icon={FileText}
             label="Biblioteca de Perguntas"
@@ -13788,10 +13800,10 @@ export default function App() {
             onClick={() => setView('premises')}
           />
           <NavItem
-            icon={Briefcase}
-            label="Gestão & Atendimento"
-            active={isNavSectionActive('gestao')}
-            onClick={() => openNavSection('gestao')}
+            icon={Gauge}
+            label="Maturidade Empresarial"
+            active={view === 'maturity-assessment'}
+            onClick={() => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
           />
           {!!selectedDiagnostico && (
             <NavItem
@@ -13801,6 +13813,22 @@ export default function App() {
               onClick={() => openNavSection('diagnosticoAtivo')}
             />
           )}
+
+          <NavHeader step="3" label="Planejamento & Execução" />
+          <NavItem
+            icon={Layout}
+            label="Plano de Ação"
+            active={view === 'kanban'}
+            onClick={() => setView('kanban')}
+          />
+
+          <NavHeader step="4" label="Acompanhamento & Resultados" />
+          <NavItem
+            icon={TrendingUp}
+            label="Avaliação"
+            active={isNavSectionActive('diagnosticos')}
+            onClick={() => openNavSection('diagnosticos')}
+          />
           <NavItem
             icon={FileText}
             label="Relatórios"
@@ -13808,25 +13836,13 @@ export default function App() {
             onClick={() => setView('central-relatorios')}
           />
           <NavItem
-            icon={TrendingUp}
-            label="Avaliação"
-            active={isNavSectionActive('diagnosticos')}
-            onClick={() => openNavSection('diagnosticos')}
-          />
-
-          <NavItem
-            icon={Gauge}
-            label="Maturidade Empresarial"
-            active={view === 'maturity-assessment'}
-            onClick={() => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
-          />
-
-          <NavItem
             icon={BarChart3}
             label="Dashboard Macro"
             active={view === 'macro-dashboard'}
             onClick={() => { setView('macro-dashboard'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
           />
+
+          <NavHeader step="5" label="Prestação de Contas" />
           <NavItem
             icon={FileText}
             label="FOCO"
@@ -13834,6 +13850,8 @@ export default function App() {
             onClick={() => setView('foco')}
           />
           {!isConsultorMembro && <NavItem icon={FileSpreadsheet} label="Nota Fiscal" active={view === 'nfse'} onClick={() => setView('nfse')} />}
+
+          <NavHeader label="Sistema" />
           {isAdmin && (
             <NavItem
               icon={Trophy}
@@ -13842,6 +13860,12 @@ export default function App() {
               onClick={() => openNavSection('licencas')}
             />
           )}
+          <NavItem
+            icon={Settings}
+            label="Configurações"
+            active={view === 'settings'}
+            onClick={() => setView('settings')}
+          />
           <NavItem
             icon={HelpCircle}
             label="Help"
