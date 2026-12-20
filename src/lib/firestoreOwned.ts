@@ -31,6 +31,7 @@ const OWNED_COLLECTIONS = new Set([
   'solucoes',
   'areas',
   'segmentos',
+  'documentos_metodo',
 ]);
 
 const PLACEHOLDER_OWNERS = new Set(['', 'local', 'local_user']);

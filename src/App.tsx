@@ -52,6 +52,10 @@ const MaturidadeView = lazyView(() => import('./components/MaturidadeView'));
 const ResultadoConsultoriaView = lazyView(() => import('./components/ResultadoConsultoriaView').then(m => ({ default: m.ResultadoConsultoriaView })));
 const RelatorioConsolidadoSgfView = lazyView(() => import('./components/RelatorioConsolidadoSgfView').then(m => ({ default: m.RelatorioConsolidadoSgfView })));
 const FocoInteracaoPanel = lazyView(() => import('./components/FocoInteracaoPanel').then(m => ({ default: m.FocoInteracaoPanel })));
+import { HubEtapaView, type ItemHub } from './components/hub/HubEtapaView';
+import { FERRAMENTAS } from './features/metodo/ferramentas';
+import type { EtapaHub } from './features/metodo/tipos';
+const FerramentaMetodoView = lazyView(() => import('./features/metodo/FerramentaMetodoView'));
 const HelpView = lazyView(() => import('./components/HelpView').then(m => ({ default: m.HelpView })));
 import { getCachedAI, setCachedAI, generateAICacheKey } from './lib/aiCache';
 
@@ -136,7 +140,11 @@ import {
   Zap,
   Bot,
   Tv,
-  Gauge
+  Gauge,
+  Compass,
+  Receipt,
+  Route,
+  Handshake
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -10810,7 +10818,11 @@ export default function App() {
   const isSubmittingCredenciadaRef = useRef(false);
   const [calculatingMaturity, setCalculatingMaturity] = useState(false);
   const [generatingPlan, setGeneratingPlan] = useState(false);
-  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'nfse' | 'foco' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio'>('landing');
+  const [view, setViewInternal] = useState<'home' | 'companies' | 'credenciadas' | 'licenses' | 'diagnosis' | 'dashboard' | 'premises' | 'cronograma' | 'relatorio' | 'kanban' | 'settings' | 'landing' | 'checkout' | 'licensing' | 'dados-consultoria' | 'agenda' | 'central-relatorios' | 'nfse' | 'foco' | 'macro-dashboard' | 'maturity-assessment' | 'projects' | 'plan' | 'resultado-consultoria' | 'relatorio-consolidado-sgf' | 'help' | 'modelos-relatorio' | 'hub' | 'metodo'>('landing');
+  // Páginas de etapa do menu e ferramentas do método
+  const [hubAtual, setHubAtual] = useState<EtapaHub>('clientes');
+  const [metodoFerramenta, setMetodoFerramenta] = useState<string>('proposta');
+  const [metodoEmpresa, setMetodoEmpresa] = useState<string>('');
   const [clienteRelatorios, setClienteRelatorios] = useState('');
   const [tipoRelatorios, setTipoRelatorios] = useState('');
   const [diagnosticoRelatorios, setDiagnosticoRelatorios] = useState('');
@@ -13764,6 +13776,87 @@ export default function App() {
   const isNavSectionActive = (key: string) => getNavSections().some(s => s.key === key && s.tabs.some(t => t.active));
   const openNavSection = (key: string) => { getNavSections().find(s => s.key === key)?.tabs[0].onClick(); };
 
+  // ───────────── Etapas do menu (páginas com cartões ilustrados) ─────────────
+  const abrirHub = (h: EtapaHub) => { setHubAtual(h); setView('hub'); };
+  const abrirMetodo = (id: string, empresaId = '') => { setMetodoFerramenta(id); setMetodoEmpresa(empresaId); setView('metodo'); };
+
+  const HUBS: { key: EtapaHub; numero?: string; label: string; icon: any; cena: any; tema: any; descricao: string; trilha?: string[]; show: boolean }[] = [
+    { key: 'clientes', numero: '1', label: 'Clientes & Comercial', icon: Handshake, cena: 'pessoas', tema: 'sky', show: true,
+      descricao: 'Cadastre e atenda os clientes, conduza a conversa de venda, apresente a proposta, formalize o contrato e faça o onboarding.',
+      trilha: ['Atendimento', 'Conversa comercial', 'Apresentação', 'Proposta', 'Contrato', 'Onboarding'] },
+    { key: 'diagnostico', numero: '2', label: 'Diagnóstico', icon: Compass, cena: 'lupa', tema: 'emerald', show: true,
+      descricao: 'Entenda o cenário real antes de prescrever: perguntas, maturidade e o mapa do problema central com as prioridades.',
+      trilha: ['Perguntas', 'Maturidade', 'Diagnóstico ativo', 'Diagnóstico estratégico'] },
+    { key: 'planejamento', numero: '3', label: 'Planejamento & Execução', icon: Route, cena: 'kanban', tema: 'violet', show: true,
+      descricao: 'Transforme o diagnóstico em ações com prazo e responsável, acompanhe o quadro e registre cada reunião.',
+      trilha: ['Plano personalizado', 'Cronograma', 'Plano de Ação (Kanban)', 'Atas de reunião'] },
+    { key: 'resultados', numero: '4', label: 'Acompanhamento & Resultados', icon: TrendingUp, cena: 'grafico', tema: 'rose', show: true,
+      descricao: 'Meça a evolução, gere relatórios, compare clientes e confira as entregas antes de encerrar.',
+      trilha: ['Avaliação', 'Indicadores', 'Relatórios', 'Dashboard', 'Checklist de entrega'] },
+    { key: 'contas', numero: '5', label: 'Prestação de Contas', icon: Receipt, cena: 'nota', tema: 'amber', show: true,
+      descricao: 'Registre os atendimentos no FOCO e emita a nota fiscal do serviço prestado.',
+      trilha: ['FOCO', 'Nota Fiscal'] },
+    { key: 'sistema', label: 'Sistema', icon: Settings, cena: 'engrenagem', tema: 'slate', show: true,
+      descricao: 'Configurações do app, licenças de acesso e ajuda.' },
+  ];
+
+  const ferramentaComoItem = (id: string): ItemHub => {
+    const f = FERRAMENTAS.find(x => x.id === id)!;
+    return { id: f.id, titulo: f.titulo, resumo: f.resumo, icone: f.icone, cena: f.cena, tema: f.tema, novo: true, onClick: () => abrirMetodo(f.id) };
+  };
+
+  const itensDoHub = (h: EtapaHub): ItemHub[] => {
+    switch (h) {
+      case 'clientes': return [
+        { id: 'gestao', titulo: 'Gestão & Atendimento', resumo: 'Clientes, projetos, agenda do consultor e credenciadas.', icone: Briefcase, cena: 'pessoas', tema: 'sky', info: `${empresas.length} cliente(s) cadastrado(s)`, onClick: () => openNavSection('gestao') },
+        ferramentaComoItem('script'), ferramentaComoItem('apresentacao'), ferramentaComoItem('proposta'),
+        ferramentaComoItem('contrato'), ferramentaComoItem('onboarding'),
+      ];
+      case 'diagnostico': return [
+        { id: 'premises', titulo: 'Biblioteca de Perguntas', resumo: 'Problemas, premissas e soluções usados nos diagnósticos.', icone: FileText, cena: 'perguntas', tema: 'teal', onClick: () => setView('premises') },
+        { id: 'maturidade', titulo: 'Maturidade Empresarial', resumo: 'Avaliação das competências do empreendedor com recomendações.', icone: Gauge, cena: 'medidor', tema: 'cyan', onClick: () => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); } },
+        ...(selectedDiagnostico ? [{ id: 'diagAtivo', titulo: 'Diagnóstico Ativo', resumo: 'Dados da consultoria, relatório e modelos do diagnóstico aberto.', icone: FileSpreadsheet, cena: 'formulario' as const, tema: 'indigo' as const, onClick: () => openNavSection('diagnosticoAtivo') }] : []),
+        ferramentaComoItem('diagnostico'),
+      ];
+      case 'planejamento': return [
+        ferramentaComoItem('plano'),
+        ferramentaComoItem('cronograma'),
+        { id: 'kanban', titulo: 'Plano de Ação (Kanban)', resumo: 'Quadro com as tarefas de todos os clientes, prazos e status.', icone: Layout, cena: 'kanban', tema: 'violet', onClick: () => setView('kanban') },
+        ferramentaComoItem('ata'),
+      ];
+      case 'resultados': return [
+        { id: 'avaliacao', titulo: 'Avaliação', resumo: 'Resultado da consultoria, relatório SGF por área e histórico.', icone: TrendingUp, cena: 'relatorio', tema: 'emerald', onClick: () => openNavSection('diagnosticos') },
+        ferramentaComoItem('indicadores'),
+        { id: 'relatorios', titulo: 'Relatórios', resumo: 'Central de relatórios por cliente, tipo de negócio e diagnóstico.', icone: FileText, cena: 'documento', tema: 'indigo', onClick: () => setView('central-relatorios') },
+        { id: 'macro', titulo: 'Dashboard Macro', resumo: 'Visão geral de todos os clientes e da evolução por área.', icone: BarChart3, cena: 'grafico', tema: 'sky', onClick: () => { setView('macro-dashboard'); setSelectedEmpresa(null); setSelectedDiagnostico(null); } },
+        ferramentaComoItem('checklist'),
+      ];
+      case 'contas': return [
+        { id: 'foco', titulo: 'FOCO', resumo: 'Lote de interações para lançar os atendimentos no FOCO do Sebrae.', icone: FileText, cena: 'checklist', tema: 'emerald', onClick: () => setView('foco') },
+        ...(!isConsultorMembro ? [{ id: 'nfse', titulo: 'Nota Fiscal', resumo: 'Emissão da NFS-e dos atendimentos realizados.', icone: FileSpreadsheet, cena: 'nota' as const, tema: 'amber' as const, onClick: () => setView('nfse') }] : []),
+      ];
+      case 'sistema': return [
+        ...(isAdmin ? [{ id: 'licencas', titulo: 'Licenças & Acesso', resumo: 'Gestão de licenças e licenciamento dos consultores.', icone: Trophy, cena: 'licenca' as const, tema: 'violet' as const, onClick: () => openNavSection('licencas') }] : []),
+        { id: 'settings', titulo: 'Configurações', resumo: 'Perfil, logotipos, chave de IA, backup e preferências.', icone: Settings, cena: 'engrenagem', tema: 'slate', onClick: () => setView('settings') },
+        { id: 'help', titulo: 'Help', resumo: 'Guia de uso do Consultoria Pro.', icone: HelpCircle, cena: 'ajuda', tema: 'sky', onClick: () => setView('help') },
+      ];
+    }
+  };
+
+  /** Em qual etapa do menu está a tela aberta (para destacar no menu lateral). */
+  const hubDaView = (): EtapaHub | null => {
+    if (view === 'hub') return hubAtual;
+    if (view === 'metodo') return (FERRAMENTAS.find(f => f.id === metodoFerramenta)?.etapa || 'clientes') as EtapaHub;
+    if (['companies', 'projects', 'agenda', 'credenciadas'].includes(view)) return 'clientes';
+    if (['premises', 'maturity-assessment', 'diagnosis', 'dados-consultoria', 'cronograma', 'modelos-relatorio', 'relatorio'].includes(view)) return 'diagnostico';
+    if (view === 'dashboard') return selectedDiagnostico ? 'diagnostico' : 'resultados';
+    if (['kanban', 'plan'].includes(view)) return 'planejamento';
+    if (['resultado-consultoria', 'relatorio-consolidado-sgf', 'central-relatorios', 'macro-dashboard'].includes(view)) return 'resultados';
+    if (['foco', 'nfse'].includes(view)) return 'contas';
+    if (['settings', 'help', 'licenses', 'licensing'].includes(view)) return 'sistema';
+    return null;
+  };
+
   const Sidebar = () => (
     <aside className={cn(
       "fixed inset-y-0 left-0 z-50 w-80 h-screen bg-white border-r border-slate-100 transition-transform duration-300 ease-in-out lg:sticky lg:top-0 lg:left-0 lg:translate-x-0 shrink-0 print:hidden select-none",
@@ -13780,103 +13873,37 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
-          {/* Menu organizado pela jornada da consultoria: Diagnóstico → Planejamento → Implementação → Acompanhamento */}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-1">
+          {/* Menu compacto: cada etapa abre uma página com os botões (cartões ilustrados) */}
           <NavItem
             icon={Home}
             label="Início"
             active={view === 'home'}
             onClick={() => { setView('home'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
           />
-
-          <NavHeader step="1" label="Clientes & Atendimento" />
-          <NavItem
-            icon={Briefcase}
-            label="Gestão & Atendimento"
-            active={isNavSectionActive('gestao')}
-            onClick={() => openNavSection('gestao')}
-          />
-
-          <NavHeader step="2" label="Diagnóstico" />
-          <NavItem
-            icon={FileText}
-            label="Biblioteca de Perguntas"
-            active={view === 'premises'}
-            onClick={() => setView('premises')}
-          />
-          <NavItem
-            icon={Gauge}
-            label="Maturidade Empresarial"
-            active={view === 'maturity-assessment'}
-            onClick={() => { setView('maturity-assessment'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
-          />
-          {!!selectedDiagnostico && (
-            <NavItem
-              icon={FileSpreadsheet}
-              label="Diagnóstico Ativo"
-              active={isNavSectionActive('diagnosticoAtivo')}
-              onClick={() => openNavSection('diagnosticoAtivo')}
-            />
-          )}
-
-          <NavHeader step="3" label="Planejamento & Execução" />
-          <NavItem
-            icon={Layout}
-            label="Plano de Ação"
-            active={view === 'kanban'}
-            onClick={() => setView('kanban')}
-          />
-
-          <NavHeader step="4" label="Acompanhamento & Resultados" />
-          <NavItem
-            icon={TrendingUp}
-            label="Avaliação"
-            active={isNavSectionActive('diagnosticos')}
-            onClick={() => openNavSection('diagnosticos')}
-          />
-          <NavItem
-            icon={FileText}
-            label="Relatórios"
-            active={view === 'central-relatorios'}
-            onClick={() => setView('central-relatorios')}
-          />
-          <NavItem
-            icon={BarChart3}
-            label="Dashboard Macro"
-            active={view === 'macro-dashboard'}
-            onClick={() => { setView('macro-dashboard'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }}
-          />
-
-          <NavHeader step="5" label="Prestação de Contas" />
-          <NavItem
-            icon={FileText}
-            label="FOCO"
-            active={view === 'foco'}
-            onClick={() => setView('foco')}
-          />
-          {!isConsultorMembro && <NavItem icon={FileSpreadsheet} label="Nota Fiscal" active={view === 'nfse'} onClick={() => setView('nfse')} />}
-
-          <NavHeader label="Sistema" />
-          {isAdmin && (
-            <NavItem
-              icon={Trophy}
-              label="Licenças & Acesso"
-              active={isNavSectionActive('licencas')}
-              onClick={() => openNavSection('licencas')}
-            />
-          )}
-          <NavItem
-            icon={Settings}
-            label="Configurações"
-            active={view === 'settings'}
-            onClick={() => setView('settings')}
-          />
-          <NavItem
-            icon={HelpCircle}
-            label="Help"
-            active={view === 'help'}
-            onClick={() => setView('help')}
-          />
+          <div className="pt-3 pb-1 px-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Jornada da consultoria</div>
+          {HUBS.filter(h => h.show).map(h => (
+            <React.Fragment key={h.key}>
+              {h.key === 'sistema' && <div className="pt-3" />}
+              <button
+                onClick={() => { abrirHub(h.key); setIsSidebarOpen(false); }}
+                className={cn(
+                  "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group text-left",
+                  hubDaView() === h.key
+                    ? "bg-emerald-600 text-white shadow-lg shadow-emerald-200"
+                    : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+                )}
+              >
+                <span className={cn(
+                  "w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-[11px] font-black",
+                  hubDaView() === h.key ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-emerald-100 group-hover:text-emerald-700"
+                )}>
+                  {h.numero ? h.numero : <h.icon size={16} />}
+                </span>
+                <span className="font-semibold text-sm leading-tight">{h.label}</span>
+              </button>
+            </React.Fragment>
+          ))}
         </nav>
 
         <div className="pt-6 border-t border-slate-100 space-y-4 shrink-0">
@@ -20394,6 +20421,29 @@ export default function App() {
                       if (emp) setSelectedEmpresa(emp);
                       setView('projects');
                     }}
+                  />
+                </motion.div>
+              )}
+              {view === 'hub' && (() => {
+                const h = HUBS.find(x => x.key === hubAtual) || HUBS[0];
+                return (
+                  <motion.div key={`hub-${h.key}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+                    <HubEtapaView numero={h.numero} titulo={h.label} descricao={h.descricao} icone={h.icon} cena={h.cena} tema={h.tema} trilha={h.trilha} itens={itensDoHub(h.key)} />
+                  </motion.div>
+                );
+              })()}
+              {view === 'metodo' && (
+                <motion.div key={`metodo-${metodoFerramenta}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+                  <FerramentaMetodoView
+                    ferramentaId={metodoFerramenta}
+                    empresaInicialId={metodoEmpresa}
+                    empresas={empresas}
+                    diagnosticos={diagnosticos}
+                    user={user}
+                    onVoltar={() => abrirHub((FERRAMENTAS.find(f => f.id === metodoFerramenta)?.etapa || 'clientes') as EtapaHub)}
+                    onAbrirPlano={() => setView('kanban')}
+                    onAbrirAgenda={() => setView('agenda')}
+                    onAbrirFerramenta={(id, empresaId) => abrirMetodo(id, empresaId || '')}
                   />
                 </motion.div>
               )}

@@ -75,7 +75,8 @@ service cloud.firestore {
       return col in [
         'empresas', 'diagnosticos', 'respostas', 'tarefas_plano',
         'agenda_eventos', 'disc_avaliacoes', 'maturidade_avaliacoes', 'analises_resultado',
-        'premissas', 'problemas', 'solucoes', 'areas', 'segmentos'
+        'premissas', 'problemas', 'solucoes', 'areas', 'segmentos',
+        'documentos_metodo'
       ];
     }
 
