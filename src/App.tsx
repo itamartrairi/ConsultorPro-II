@@ -54,6 +54,7 @@ const RelatorioConsolidadoSgfView = lazyView(() => import('./components/Relatori
 const FocoInteracaoPanel = lazyView(() => import('./components/FocoInteracaoPanel').then(m => ({ default: m.FocoInteracaoPanel })));
 import { HubEtapaView, type ItemHub } from './components/hub/HubEtapaView';
 import { FERRAMENTAS } from './features/metodo/ferramentas';
+import { FILTRO_VAZIO, type FiltroEmpresasValor } from './components/hub/FiltroEmpresas';
 import type { EtapaHub } from './features/metodo/tipos';
 const FerramentaMetodoView = lazyView(() => import('./features/metodo/FerramentaMetodoView'));
 const HelpView = lazyView(() => import('./components/HelpView').then(m => ({ default: m.HelpView })));
@@ -10823,6 +10824,7 @@ export default function App() {
   const [hubAtual, setHubAtual] = useState<EtapaHub>('clientes');
   const [metodoFerramenta, setMetodoFerramenta] = useState<string>('proposta');
   const [metodoEmpresa, setMetodoEmpresa] = useState<string>('');
+  const [metodoFiltro, setMetodoFiltro] = useState<FiltroEmpresasValor>(FILTRO_VAZIO);
   const [clienteRelatorios, setClienteRelatorios] = useState('');
   const [tipoRelatorios, setTipoRelatorios] = useState('');
   const [diagnosticoRelatorios, setDiagnosticoRelatorios] = useState('');
@@ -20428,7 +20430,7 @@ export default function App() {
                 const h = HUBS.find(x => x.key === hubAtual) || HUBS[0];
                 return (
                   <motion.div key={`hub-${h.key}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                    <HubEtapaView numero={h.numero} titulo={h.label} descricao={h.descricao} icone={h.icon} cena={h.cena} tema={h.tema} trilha={h.trilha} itens={itensDoHub(h.key)} />
+                    <HubEtapaView numero={h.numero} titulo={h.label} descricao={h.descricao} icone={h.icon} cena={h.cena} tema={h.tema} trilha={h.trilha} itens={itensDoHub(h.key)} onVoltar={() => { setView('home'); setSelectedEmpresa(null); setSelectedDiagnostico(null); }} />
                   </motion.div>
                 );
               })()}
@@ -20444,6 +20446,9 @@ export default function App() {
                     onAbrirPlano={() => setView('kanban')}
                     onAbrirAgenda={() => setView('agenda')}
                     onAbrirFerramenta={(id, empresaId) => abrirMetodo(id, empresaId || '')}
+                    filtro={metodoFiltro}
+                    onFiltro={setMetodoFiltro}
+                    tiposEmpresa={availableSegments}
                   />
                 </motion.div>
               )}

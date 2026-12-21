@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Ilustracao, type Cena, type Tema } from './Ilustracao';
 
@@ -26,12 +26,17 @@ interface Props {
   itens: ItemHub[];
   /** Passos da etapa no método (mostrados como trilha no topo). */
   trilha?: string[];
+  /** Volta para a tela anterior (Início). */
+  onVoltar?: () => void;
 }
 
 /** Página de uma etapa do menu: cabeçalho ilustrado e um cartão com imagem para cada ferramenta. */
-export function HubEtapaView({ numero, titulo, descricao, icone, cena, tema, itens, trilha }: Props) {
+export function HubEtapaView({ numero, titulo, descricao, icone, cena, tema, itens, trilha, onVoltar }: Props) {
   return (
     <div className="space-y-6 pb-16">
+      {onVoltar && (
+        <button type="button" onClick={onVoltar} className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-emerald-600"><ArrowLeft size={16} /> Voltar</button>
+      )}
       <div className="rounded-3xl overflow-hidden bg-white border border-slate-100 shadow-sm">
         <div className="grid md:grid-cols-[1fr_380px]">
           <div className="p-7 flex flex-col justify-center">

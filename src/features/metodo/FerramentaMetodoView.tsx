@@ -13,6 +13,7 @@ import {
   type Contexto,
 } from './dadosConectados';
 import { imprimirDocumento } from './imprimir';
+import { FiltroEmpresas, FILTRO_VAZIO, empresaPassaFiltro, type FiltroEmpresasValor } from '../../components/hub/FiltroEmpresas';
 
 interface Props {
   ferramentaId: string;
@@ -25,6 +26,10 @@ interface Props {
   onAbrirFerramenta?: (id: string, empresaId?: string) => void;
   /** Cliente já escolhido ao chegar de outra ferramenta. */
   empresaInicialId?: string;
+  /** Filtro de Tipo/Nome da Empresa, guardado no App para valer em todas as ferramentas. */
+  filtro?: FiltroEmpresasValor;
+  onFiltro?: (f: FiltroEmpresasValor) => void;
+  tiposEmpresa?: string[];
 }
 
 const inputCls = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400';
@@ -119,13 +124,17 @@ function CampoEditor({ campo, valor, onChange }: { campo: Campo; valor: ValorCam
   }
 }
 
-export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosticos, user, onVoltar, onAbrirPlano, onAbrirAgenda, onAbrirFerramenta, empresaInicialId }: Props) {
+export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosticos, user, onVoltar, onAbrirPlano, onAbrirAgenda, onAbrirFerramenta, empresaInicialId, filtro: filtroExterno, onFiltro, tiposEmpresa }: Props) {
   const ferramenta = ferramentaPorId(ferramentaId) as Ferramenta;
   const cor = corDoTema(ferramenta.tema);
   const { docs, carregando } = useDocumentosMetodo(ferramentaId);
   const [atual, setAtual] = useState<DocumentoMetodo | null>(null);
   const [empresaId, setEmpresaId] = useState<string>('');
+  // Cliente fixado ao chegar de outra ferramenta (aparece como etiqueta removível).
   const [filtroEmpresa, setFiltroEmpresa] = useState('');
+  const [filtroLocal, setFiltroLocal] = useState<FiltroEmpresasValor>(FILTRO_VAZIO);
+  const filtro = filtroExterno || filtroLocal;
+  const setFiltro = onFiltro || setFiltroLocal;
   const [salvando, setSalvando] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const preenchidos = useRef<Set<string>>(new Set());
@@ -262,8 +271,11 @@ export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosti
 
   // ───────────────────────── LISTA ─────────────────────────
   if (!atual) {
+    const empresasFiltradas = empresasOrdenadas.filter(e => empresaPassaFiltro(e, filtro));
+    const clienteDoNovo = filtroEmpresa || (empresasFiltradas.length === 1 && (filtro.tipo || filtro.busca) ? empresasFiltradas[0].id : '');
     const lista = docs
       .filter(d => !filtroEmpresa || d.empresaId === filtroEmpresa)
+      .filter(d => empresaPassaFiltro(empresas.find(e => e.id === d.empresaId), filtro, d.empresaNome))
       .sort((a, b) => (b.atualizadoEm || '').localeCompare(a.atualizadoEm || ''));
     return (
       <div className="space-y-6 pb-16">
@@ -278,23 +290,31 @@ export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosti
               <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5"><Link2 size={12} /> Ligada a: {Array.from(new Set(ferramenta.secoes.flatMap(s => s.campos).filter(c => c.fonte).map(c => nomeDaFonte(c.fonte!)))).join(', ') || 'cadastro do cliente'}{ferramenta.tabelaParaPlano ? ', envia tarefas ao Plano de Ação' : ''}{ferramenta.agendamento ? ', agenda reuniões' : ''}.</p>
             </div>
             <div className="flex gap-2">
-              <select className={inputCls.replace('w-full', 'w-56')} value={filtroEmpresa} onChange={e => setFiltroEmpresa(e.target.value)}>
-                <option value="">Todos os clientes</option>
-                {empresasOrdenadas.map(e => <option key={e.id} value={e.id}>{e.nomeFantasia || e.nome}</option>)}
-              </select>
-              <button onClick={() => novoDocumento(filtroEmpresa)} className="flex items-center gap-2 px-4 py-2 rounded-xl text-white font-bold text-sm shadow-md whitespace-nowrap" style={{ background: cor.forte }}>
+              <button onClick={() => novoDocumento(clienteDoNovo)} className="flex items-center gap-2 px-4 py-2 rounded-xl text-white font-bold text-sm shadow-md whitespace-nowrap" style={{ background: cor.forte }}>
                 <Plus size={16} /> Novo
               </button>
             </div>
           </div>
         </div>
 
+        <FiltroEmpresas valor={filtro} onChange={setFiltro} empresas={empresas} tipos={tiposEmpresa}
+          resumo={`${lista.length} documento(s) · ${empresasFiltradas.length} cliente(s)`} />
+        {filtroEmpresa && (
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-bold text-slate-500">Cliente:</span>
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+              {nomeEmpresa(filtroEmpresa)}
+              <button type="button" title="Mostrar todos os clientes" onClick={() => setFiltroEmpresa('')} className="hover:text-rose-600"><X size={12} /></button>
+            </span>
+          </div>
+        )}
+
         {carregando ? (
           <p className="text-sm text-slate-400 text-center py-10">Carregando…</p>
         ) : lista.length === 0 ? (
           <div className="text-center py-14 bg-white rounded-3xl border border-dashed border-slate-200">
-            <p className="text-slate-500 font-semibold">Nenhum documento {filtroEmpresa ? 'deste cliente ' : ''}ainda.</p>
-            <button onClick={() => novoDocumento(filtroEmpresa)} className="mt-3 text-sm font-bold" style={{ color: cor.forte }}>Criar o primeiro</button>
+            <p className="text-slate-500 font-semibold">{filtroEmpresa ? 'Nenhum documento deste cliente ainda.' : (filtro.tipo || filtro.busca) ? 'Nenhum documento encontrado com esses filtros.' : 'Nenhum documento ainda.'}</p>
+            <button onClick={() => novoDocumento(clienteDoNovo)} className="mt-3 text-sm font-bold" style={{ color: cor.forte }}>Criar o primeiro</button>
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -339,10 +359,10 @@ export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosti
       {Aviso}
       {/* Barra de ações */}
       <div className="sticky top-0 z-20 -mx-2 px-2 py-3 bg-slate-50/95 backdrop-blur flex flex-wrap items-center gap-2">
-        <button onClick={() => setAtual(null)} className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-emerald-600 mr-2"><ArrowLeft size={16} /> {ferramenta.titulo}</button>
+        <button onClick={() => setAtual(null)} className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-emerald-600 mr-2"><ArrowLeft size={16} /> Voltar</button>
         <select className={inputCls.replace('w-full', 'w-60')} value={empresaId} onChange={e => trocarEmpresa(e.target.value)}>
           <option value="">Escolha o cliente…</option>
-          {empresasOrdenadas.map(e => <option key={e.id} value={e.id}>{e.nomeFantasia || e.nome}</option>)}
+          {empresasOrdenadas.filter(e => e.id === empresaId || empresaPassaFiltro(e, { tipo: filtro.tipo, busca: '' })).map(e => <option key={e.id} value={e.id}>{e.nomeFantasia || e.nome}</option>)}
         </select>
         <select className={inputCls.replace('w-full', 'w-36')} value={atual.status || 'Rascunho'} onChange={e => setAtual({ ...atual, status: e.target.value as any })}>
           <option>Rascunho</option><option>Concluído</option>
