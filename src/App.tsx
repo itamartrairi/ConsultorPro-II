@@ -13866,9 +13866,7 @@ export default function App() {
     )}>
       <div className="flex flex-col h-full p-6 overflow-hidden">
         <div className="flex items-center gap-3 mb-10 px-2 shrink-0">
-          <div className="w-10 h-10 bg-emerald-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-emerald-200">
-            <BarChart3 size={22} />
-          </div>
+          <img src="/logo.svg" alt="Consultoria Pro" className="w-10 h-10 rounded-xl shadow-lg shadow-emerald-200 shrink-0" />
           <div className="flex flex-col">
             <span className="font-black text-xl tracking-tight text-slate-800 leading-none">Consultoria Pro</span>
             <span className="text-[11px] font-bold text-emerald-600 tracking-wide mt-1">by Itàmar Gomes</span>
@@ -19905,9 +19903,7 @@ export default function App() {
           {/* Mobile Header */}
           <header id="mobile-app-header" className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between print:hidden">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-emerald-600 text-white rounded-lg flex items-center justify-center shadow-lg shadow-emerald-200">
-                <BarChart3 size={18} />
-              </div>
+              <img src="/logo.svg" alt="Consultoria Pro" className="w-8 h-8 rounded-lg shadow-lg shadow-emerald-200 shrink-0" />
               <div className="flex flex-col">
                 <span className="font-black text-lg tracking-tight text-slate-800 leading-none">Consultoria Pro</span>
                 <span className="text-[10px] font-bold text-emerald-600 tracking-wide mt-0.5">by Itàmar Gomes</span>
