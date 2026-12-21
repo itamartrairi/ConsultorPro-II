@@ -20081,6 +20081,22 @@ export default function App() {
               })()
             )}
 
+            {/* Botão Voltar nas telas abertas a partir das etapas do menu (volta para a etapa) */}
+            {(() => {
+              if (['home', 'hub', 'metodo', 'landing', 'checkout', 'licensing'].includes(view)) return null;
+              const etapa = hubDaView();
+              if (!etapa) return null;
+              const nomeEtapa = HUBS.find(x => x.key === etapa)?.label || 'etapa';
+              return (
+                <div className="mb-3 print:hidden">
+                  <button type="button" onClick={() => abrirHub(etapa)}
+                    className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-emerald-600">
+                    <ArrowLeft size={16} /> Voltar <span className="font-semibold text-slate-400">· {nomeEtapa}</span>
+                  </button>
+                </div>
+              );
+            })()}
+
             {/* Abas da seção atual (submenus) */}
             {(() => {
               const section = getNavSections().find(s => s.show && s.tabs.some(t => t.active));
