@@ -20064,7 +20064,7 @@ export default function App() {
                       </div>
                       <div className="flex-1">
                         <p className="text-sm font-bold text-rose-900">Atenção Admin: Licenças Críticas</p>
-                        <p className="text-xs text-rose-700">Existem {expiringSoon.length} {expiringSoon.length === 1 ? 'empresa' : 'empresas'} com licença expirada ou prestes a expirar nas próximas 72 horas.</p>
+                        <p className="text-xs text-rose-700">{expiringSoon.length === 1 ? 'Existe 1 empresa' : `Existem ${expiringSoon.length} empresas`} com licença expirada ou prestes a expirar nas próximas 72 horas.</p>
                       </div>
                       <Button 
                         size="sm" 
