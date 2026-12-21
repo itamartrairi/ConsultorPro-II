@@ -20183,6 +20183,17 @@ export default function App() {
                       onSelectCredenciadaAtiva={definirCredenciadaAtiva}
                       consultorLogado={consultorAcesso ? (consultorAcesso.nome || rawUser?.email || null) : null}
                     />
+                    {/* Rodapé: créditos do criador do sistema (mesma tarja do SisCoope Platform) */}
+                    <footer className="mt-6 flex flex-col items-center gap-3 rounded-2xl bg-[#1c2333] px-4 py-4 text-center sm:flex-row sm:justify-between sm:text-left print:hidden">
+                      <div className="flex items-center gap-3">
+                        <img src="/logo-itamar-gomes-consultoria.jpg" alt="Logo Itamar Gomes Consultoria Financeira" className="h-14 w-auto rounded-lg" loading="lazy" />
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-slate-400">Sistema desenvolvido por</p>
+                          <p className="text-sm font-extrabold text-[#e8d3b0]">Itamar Gomes Consultoria</p>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400">Consultoria Pro © {new Date().getFullYear()} · Todos os direitos reservados</p>
+                    </footer>
                   </motion.div>
                 )}
               {view === 'projects' && (
