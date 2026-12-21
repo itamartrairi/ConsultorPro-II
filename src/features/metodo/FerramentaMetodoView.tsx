@@ -278,7 +278,7 @@ export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosti
               <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5"><Link2 size={12} /> Ligada a: {Array.from(new Set(ferramenta.secoes.flatMap(s => s.campos).filter(c => c.fonte).map(c => nomeDaFonte(c.fonte!)))).join(', ') || 'cadastro do cliente'}{ferramenta.tabelaParaPlano ? ', envia tarefas ao Plano de Ação' : ''}{ferramenta.agendamento ? ', agenda reuniões' : ''}.</p>
             </div>
             <div className="flex gap-2">
-              <select className={inputCls + ' w-56'} value={filtroEmpresa} onChange={e => setFiltroEmpresa(e.target.value)}>
+              <select className={inputCls.replace('w-full', 'w-56')} value={filtroEmpresa} onChange={e => setFiltroEmpresa(e.target.value)}>
                 <option value="">Todos os clientes</option>
                 {empresasOrdenadas.map(e => <option key={e.id} value={e.id}>{e.nomeFantasia || e.nome}</option>)}
               </select>
@@ -340,11 +340,11 @@ export default function FerramentaMetodoView({ ferramentaId, empresas, diagnosti
       {/* Barra de ações */}
       <div className="sticky top-0 z-20 -mx-2 px-2 py-3 bg-slate-50/95 backdrop-blur flex flex-wrap items-center gap-2">
         <button onClick={() => setAtual(null)} className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-emerald-600 mr-2"><ArrowLeft size={16} /> {ferramenta.titulo}</button>
-        <select className={inputCls + ' w-60'} value={empresaId} onChange={e => trocarEmpresa(e.target.value)}>
+        <select className={inputCls.replace('w-full', 'w-60')} value={empresaId} onChange={e => trocarEmpresa(e.target.value)}>
           <option value="">Escolha o cliente…</option>
           {empresasOrdenadas.map(e => <option key={e.id} value={e.id}>{e.nomeFantasia || e.nome}</option>)}
         </select>
-        <select className={inputCls + ' w-36'} value={atual.status || 'Rascunho'} onChange={e => setAtual({ ...atual, status: e.target.value as any })}>
+        <select className={inputCls.replace('w-full', 'w-36')} value={atual.status || 'Rascunho'} onChange={e => setAtual({ ...atual, status: e.target.value as any })}>
           <option>Rascunho</option><option>Concluído</option>
         </select>
         <div className="flex-1" />
