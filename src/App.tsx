@@ -8518,7 +8518,7 @@ const KIWIFY_CHECKOUT_LINKS: Record<'monthly' | 'annual', string> = {
   annual: 'https://pay.kiwify.com.br/CNpHFtN',
 };
 
-const CheckoutPage = ({ setView, plan = 'annual' }: { setView: (v: any) => void, plan?: 'monthly' | 'annual' }) => {
+const CheckoutPage = ({ setView, plan = 'annual', onVerificar }: { setView: (v: any) => void, plan?: 'monthly' | 'annual', onVerificar?: (email: string) => Promise<SituacaoCompra> }) => {
   const loggedEmail = auth.currentUser?.email || '';
   const loggedName = auth.currentUser?.displayName || '';
 
@@ -8582,6 +8582,15 @@ const CheckoutPage = ({ setView, plan = 'annual' }: { setView: (v: any) => void,
           <p className="text-center text-slate-400 text-[10px] font-medium mt-4">
             Você será redirecionado para pay.kiwify.com.br para concluir o pagamento com cartão, PIX ou boleto.
           </p>
+          {onVerificar && (
+            <div className="mt-8">
+              <JaPaguei emailInicial={loggedEmail} onVerificar={async email => {
+                const s = await onVerificar(email);
+                if (s === 'ativa') setTimeout(() => setView('home'), 1500);
+                return s;
+              }} />
+            </div>
+          )}
         </Card>
 
         <p className="text-center text-slate-400 text-[11px] font-bold uppercase tracking-wider mt-8">
@@ -9802,7 +9811,7 @@ const LicensingDataView = ({ setView }: { setView?: (v: any) => void }) => {
           </div>
           <div>
             <h3 className="font-bold text-amber-950 text-base">Faturamento & Ativação Automática (Kiwify)</h3>
-            <p className="text-amber-800 text-sm">Os planos Mensal e Anual são vendidos pela Kiwify e liberados <strong>automaticamente</strong> via webhook assim que o pagamento é aprovado. A ativação manual abaixo continua disponível como alternativa/exceção.</p>
+            <p className="text-amber-800 text-sm">Os planos Mensal e Anual são vendidos pela Kiwify e liberados <strong>automaticamente</strong> pelo e-mail da compra assim que o pagamento é aprovado. Quem comprou pela Kiwify pode continuar como Teste nesta lista; confira a compra no painel de licenças da IG Consultoria. A ativação manual abaixo continua disponível como alternativa/exceção.</p>
           </div>
         </div>
       </div>
@@ -10334,6 +10343,8 @@ import {
 } from './lib/domain/license';
 import { addDaysIso, licensePeriodDays } from './lib/licenseDays';
 import { syncServerClock } from './lib/serverClock';
+import { aplicarCompra, buscarCompra, SituacaoCompra } from './lib/licencaCompra';
+import { JaPaguei } from './components/JaPaguei';
 import {
   analisarDiagnostico,
   grauLacuna,
@@ -12395,8 +12406,21 @@ export default function App() {
         const ts = (d: any) => toJsDate(d.dataCadastro)?.getTime() ?? Number.MAX_SAFE_INTEGER;
         const rec = candidatos.sort((a, b) => ts(a) - ts(b))[0];
         if (rec) {
-          setLicenseRecord(rec as EmpresaCredenciada);
-          setLicenseCheck('ok');
+          // Com dias sobrando, abre já e confere a compra em segundo plano. Vencido, confere
+          // a compra antes de bloquear (é aqui que o pagamento da Kiwify libera o acesso).
+          const dias = computeLicenseDaysLeft(rec);
+          if (dias > 0) {
+            setLicenseRecord(rec as EmpresaCredenciada);
+            setLicenseCheck('ok');
+          }
+          const plano = rec.tipoPlano || 'Teste';
+          if (plano !== 'Definitiva' && (plano === 'Teste' || dias <= 5)) {
+            const compra = await buscarCompra([rec.emailCompra, rec.email, daCredenciada ? '' : u.email], rec.ownerId || ownerUid);
+            // Se a pessoa saiu ou trocou de conta durante a consulta, não mexe na licença.
+            if (auth.currentUser?.uid !== u.uid) return;
+            setLicenseRecord(aplicarCompra(rec, compra) as EmpresaCredenciada);
+            setLicenseCheck('ok');
+          }
           return;
         }
         falhou = false;
@@ -12409,6 +12433,22 @@ export default function App() {
     }
     setLicenseRecord(null);
     setLicenseCheck(falhou ? 'error' : 'missing');
+  };
+
+  // "Já paguei": confere a compra pelo e-mail informado, libera e guarda o e-mail no
+  // cadastro, para valer também em outros computadores e para os consultores da credenciada.
+  const verificarCompra = async (email: string): Promise<SituacaoCompra> => {
+    const rec = licenseRecord as any;
+    if (!user || !rec || isConsultorMembro) return 'offline';
+    const compra = await buscarCompra([email], rec.ownerId || user.uid);
+    if (compra.status !== 'ativa' || auth.currentUser?.uid !== user.uid) return compra.status;
+    const emailCompra = email.trim().toLowerCase();
+    if (rec.emailCompra !== emailCompra) {
+      await updateDoc(doc(db, 'empresas_credenciadas', rec.id), { emailCompra })
+        .catch(e => console.warn('Não foi possível guardar o e-mail da compra:', e));
+    }
+    setLicenseRecord(aplicarCompra({ ...rec, emailCompra }, compra));
+    return compra.status;
   };
 
   // Reparo (admin): cadastros antigos ficaram com a data de cadastro inválida (o marcador
@@ -19162,7 +19202,7 @@ export default function App() {
   if (view === 'landing' && !user && !isMobileEmpresaForm) return <LandingPage setView={setView} />;
   if (view === 'checkout') {
     const selectedPlan = (localStorage.getItem('selected_plan') as 'monthly' | 'annual') || 'annual';
-    return <CheckoutPage setView={setView} plan={selectedPlan} />;
+    return <CheckoutPage setView={setView} plan={selectedPlan} onVerificar={user && licenseRecord && !isAdmin && !isConsultorMembro ? verificarCompra : undefined} />;
   }
 
   // Subscription check logic
@@ -19225,6 +19265,9 @@ export default function App() {
               >
                 Renovar Assinatura
               </Button>
+            )}
+            {isPlanExpired && !subStatus.missing && !isUserBlocked && !isLicenseBlocked && !isConsultorMembro && (
+              <JaPaguei emailInicial={(licenseRecord as any)?.emailCompra || user?.email || ''} onVerificar={verificarCompra} />
             )}
             {subStatus.missing && user && (
               <Button

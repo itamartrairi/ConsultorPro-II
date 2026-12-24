@@ -31,6 +31,8 @@ export interface EmpresaCredenciada {
   validadeLicenca?: any;
   tipoPlano?: 'Teste' | 'Mensal' | 'Anual' | 'Definitiva';
   diasTeste?: number;
+  /** E-mail usado na compra da Kiwify, quando é diferente do e-mail do login. */
+  emailCompra?: string;
   role?: 'admin' | 'cliente';
   /** Consultores adicionais da credenciada (o consultor principal continua em `consultor`). */
   consultores?: ConsultorCredenciada[];
